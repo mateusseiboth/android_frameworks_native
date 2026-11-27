@@ -271,6 +271,23 @@ PhysicalDisplayId Scheduler::selectPacesetterDisplayLocked(
         }
     }
 
+    // On a PC the internal display is the screen Android made its default one, where the desktop
+    // is, and any other screen counts as external. With the screens out of phase only the
+    // pacesetter's frames reach the screen on time, so on these devices the internal display paces
+    // when it is as fast as the fastest one.
+    static const bool kPrefersInternalPacesetter =
+            base::GetBoolProperty("ro.surface_flinger.pacesetter_prefers_internal", false);
+    if (kPrefersInternalPacesetter) {
+        for (const auto& [id, display] : mDisplays) {
+            if (display.powerMode == hal::PowerMode::ON &&
+                display.connectionType == ui::DisplayConnectionType::Internal &&
+                isRefreshRateApproxEqual(display, newPacesetterRefreshRate)) {
+                return id;
+            }
+        }
+        return newPacesetterId;
+    }
+
     // Prefer external displays as pacesetter, as it is more likely the external display will be the
     // user's main display.
     if (newPacesetterConnectionType != ui::DisplayConnectionType::External) {

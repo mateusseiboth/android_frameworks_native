@@ -3262,6 +3262,20 @@ std::optional<compositionengine::CompositionRefreshArgs> SurfaceFlinger::addOutp
         mainThreadRefreshArgs.frameTargets.try_emplace(id, &targeter->target());
     }
 
+    // The pacesetter presents first. A display's present can wait for its previous frame to reach
+    // the screen, and with displays out of phase that wait is most of a frame: after it, the
+    // pacesetter's frame would miss the vsync the frame was scheduled for, and that display ran a
+    // frame late. A follower waits at the end instead, which delays nothing it shows.
+    auto& outputs = mainThreadRefreshArgs.outputs;
+    const auto pacesetterOutput =
+            std::find_if(outputs.begin(), outputs.end(), [pacesetterId](const auto& output) {
+                const auto displayId = output->getDisplayId();
+                return displayId && displayId->value == pacesetterId.value;
+            });
+    if (pacesetterOutput != outputs.end()) {
+        std::rotate(outputs.begin(), pacesetterOutput, pacesetterOutput + 1);
+    }
+
     // Lazily initialize offloadedRefreshArgs which is a less-commonly used mode.
     std::optional<compositionengine::CompositionRefreshArgs> offloadedRefreshArgs;
 
