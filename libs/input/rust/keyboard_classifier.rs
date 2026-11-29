@@ -35,8 +35,10 @@
 use crate::data_store::DataStore;
 use crate::input::{DeviceId, InputDevice, KeyboardType};
 use crate::keyboard_classification_config::CLASSIFIED_DEVICES;
-use crate::{DeviceClass, ModifierState};
+use crate::{DeviceClass, ModifierState, RustInputDeviceIdentifier};
 use std::collections::HashMap;
+
+const MICROSOFT_VENDOR_ID: u16 = 0x045e;
 
 /// The KeyboardClassifier is used to classify a keyboard device into non-keyboard, alphabetic
 /// keyboard or non-alphabetic keyboard
@@ -144,6 +146,17 @@ impl KeyboardClassifier {
             }
         }
 
+        // A Microsoft Surface keyboard cover is a keyboard whose touchpad node is merged into the same
+        // InputDevice and whose keyboard node reports gamepad buttons and a D-pad. The composite
+        // rule below would call it non-alphabetic until the first key press after every
+        // re-enumeration (a Type Cover re-enumerates on each resume), which keeps the on-screen
+        // keyboard up. The kernel names the node after its HID keyboard collection.
+        if Self::is_surface_keyboard(&device.identifier)
+            && device.classes.contains(DeviceClass::AlphabeticKey)
+        {
+            return (KeyboardType::Alphabetic, true);
+        }
+
         // Any composite device with multiple device classes should be categorized as non-alphabetic
         // keyboard initially
         if device.classes.contains(DeviceClass::Touch)
@@ -172,6 +185,12 @@ impl KeyboardClassifier {
             // kernel, we no longer need to process key events to verify.
             (KeyboardType::NonAlphabetic, true)
         }
+    }
+
+    fn is_surface_keyboard(identifier: &RustInputDeviceIdentifier) -> bool {
+        identifier.vendor == MICROSOFT_VENDOR_ID
+            && identifier.name.starts_with("Microsoft Surface")
+            && identifier.name.ends_with("Keyboard")
     }
 
     fn is_alphabetic_key(evdev_code: &i32) -> bool {
