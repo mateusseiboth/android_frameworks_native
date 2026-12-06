@@ -23,6 +23,10 @@ namespace android {
 
 void TouchButtonAccumulator::configure() {
     mHaveBtnTouch = mDeviceContext.hasScanCode(BTN_TOUCH);
+    // An absolute pointer such as QEMU's usb-tablet or virtio-tablet-pci has BTN_LEFT but no
+    // BTN_TOUCH, so InputReader would never see a touch. When its input device configuration asks
+    // for it, the primary button is the touch contact instead.
+    mEmulateTouch = mDeviceContext.getConfiguration().getBool("touch.emulateTouch").value_or(false);
     mHaveStylus = mDeviceContext.hasScanCode(BTN_TOOL_PEN) ||
             mDeviceContext.hasScanCode(BTN_TOOL_RUBBER) ||
             mDeviceContext.hasScanCode(BTN_TOOL_BRUSH) ||
@@ -31,7 +35,8 @@ void TouchButtonAccumulator::configure() {
 }
 
 void TouchButtonAccumulator::reset() {
-    mBtnTouch = mDeviceContext.isKeyPressed(BTN_TOUCH);
+    mBtnTouch = mDeviceContext.isKeyPressed(BTN_TOUCH) ||
+            (mEmulateTouch && mDeviceContext.isKeyPressed(BTN_LEFT));
     mBtnStylus = mDeviceContext.isKeyPressed(BTN_STYLUS) ||
             mDeviceContext.isKeyCodePressed(AKEYCODE_STYLUS_BUTTON_PRIMARY);
     // BTN_0 is what gets mapped for the HID usage Digitizers.SecondaryBarrelSwitch
@@ -59,6 +64,13 @@ void TouchButtonAccumulator::process(const RawEvent& rawEvent) {
         switch (rawEvent.code) {
             case BTN_TOUCH:
                 mBtnTouch = rawEvent.value;
+                break;
+            case BTN_LEFT:
+                if (mEmulateTouch) {
+                    mBtnTouch = rawEvent.value;
+                    break;
+                }
+                processMappedKey(rawEvent.code, rawEvent.value);
                 break;
             case BTN_STYLUS:
                 mBtnStylus = rawEvent.value;

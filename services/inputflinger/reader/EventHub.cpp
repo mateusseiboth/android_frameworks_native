@@ -2669,6 +2669,16 @@ void EventHub::openDeviceLocked(const std::string& devicePath) {
         device->classes |= InputDeviceClass::VIBRATOR;
     }
 
+    // An absolute pointer whose input device configuration sets touch.emulateTouch (QEMU's
+    // usb-tablet and virtio-tablet-pci) has no useful class above: usb-tablet has no BTN_TOUCH
+    // and no relative axes, and virtio-tablet also reports wheel keys that make it a keyboard.
+    // Make it a single-touch device, and only that: its primary button is the touch contact.
+    if (device->configuration &&
+        device->configuration->getBool("touch.emulateTouch").value_or(false) &&
+        device->absBitmask.test(ABS_X) && device->absBitmask.test(ABS_Y)) {
+        device->classes = ftl::Flags<InputDeviceClass>(0) | InputDeviceClass::TOUCH;
+    }
+
     // Configure virtual keys.
     if ((device->classes.test(InputDeviceClass::TOUCH))) {
         // Load the virtual keys for the touch screen, if any.

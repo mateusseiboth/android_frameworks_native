@@ -52,6 +52,9 @@ public:
 private:
     bool mHaveBtnTouch{};
     bool mHaveStylus{};
+    // touch.emulateTouch: BTN_LEFT presses are the touch contact (an absolute pointer with no
+    // BTN_TOUCH, such as QEMU's usb-tablet and virtio-tablet-pci).
+    bool mEmulateTouch{};
 
     bool mBtnTouch{};
     bool mBtnStylus{};
