@@ -2567,9 +2567,6 @@ void EventHub::openDeviceLocked(const std::string& devicePath) {
     ALOGV("  driver:     v%d.%d.%d\n", driverVersion >> 16, (driverVersion >> 8) & 0xff,
           driverVersion & 0xff);
 
-    // Obtain the associated device, if any.
-    device->associatedDevice = obtainAssociatedDeviceLocked(devicePath, device->configuration);
-
     // Figure out the kinds of events the device reports.
     device->readDeviceBitMask(EVIOCGBIT(EV_KEY, 0), device->keyBitmask);
     device->readDeviceBitMask(EVIOCGBIT(EV_ABS, 0), device->absBitmask);
@@ -2591,6 +2588,15 @@ void EventHub::openDeviceLocked(const std::string& devicePath) {
     if (haveKeyboardKeys || haveGamepadButtons || haveStylusButtons) {
         device->classes |= InputDeviceClass::KEYBOARD;
     }
+
+    // Obtain the associated device, if any. The extra lights an IDC file names belong to the device
+    // with keys only: the touchpad of a MacBook shares the keyboard's product id and IDC file, and
+    // two devices driving one keyboard backlight overwrite each other's brightness.
+    const bool hasKeys = device->classes.test(InputDeviceClass::KEYBOARD);
+    device->associatedDevice =
+            obtainAssociatedDeviceLocked(devicePath,
+                                         hasKeys ? device->configuration
+                                                 : std::shared_ptr<PropertyMap>());
 
     // See if this is a cursor device such as a trackball or mouse.
     if (device->keyBitmask.test(BTN_MOUSE) && device->relBitmask.test(REL_X) &&
