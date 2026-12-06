@@ -2178,6 +2178,26 @@ bool InputDispatcher::flushSensor(int deviceId, InputDeviceSensorType sensorType
     return true;
 }
 
+// A touchscreen can only start a new gesture after the previous one ended. When a DOWN arrives
+// while the touch state still holds the device, the UP of the old gesture was lost, and the state
+// keeps routing every later touch to the windows that held it (a gesture monitor that pilfered the
+// pointer keeps it for good). End the old gesture first so the new touch gets fresh targets.
+void InputDispatcher::cancelStaleTouchLocked(const MotionEntry& entry) {
+    if (entry.action != AMOTION_EVENT_ACTION_DOWN ||
+        !isFromSource(entry.source, AINPUT_SOURCE_TOUCHSCREEN) ||
+        !mTouchStates.hasTouchingPointers(entry.displayId, entry.deviceId)) {
+        return;
+    }
+    LOG(WARNING) << "Touch down on device " << entry.deviceId
+                 << " while its previous touch never ended, canceling the old touch";
+    CancellationOptions options(CancellationOptions::Mode::CANCEL_POINTER_EVENTS,
+                                "touch down while the previous touch never ended",
+                                entry.traceTracker);
+    options.deviceId = entry.deviceId;
+    synthesizeCancellationEventsForAllConnectionsLocked(std::move(options));
+    mTouchStates.removeAllPointersForDevice(entry.deviceId);
+}
+
 bool InputDispatcher::dispatchMotionLocked(nsecs_t currentTime,
                                            std::shared_ptr<const MotionEntry> entry,
                                            DropReason* dropReason, nsecs_t& nextWakeupTime) {
@@ -2211,6 +2231,8 @@ bool InputDispatcher::dispatchMotionLocked(nsecs_t currentTime,
             // If drag and drop ongoing and pointer down occur: pilfer drag window pointers
             pilferPointersLocked(mDragState->dragWindow->getToken());
         }
+
+        cancelStaleTouchLocked(*entry);
 
         Result<std::vector<InputTarget>, InputEventInjectionResult> result =
                 mTouchStates
@@ -7766,6 +7788,16 @@ ftl::Flags<InputTarget::Flags> InputDispatcher::DispatcherTouchState::getTargetF
         targetFlags |= InputTarget::Flags::WINDOW_IS_PARTIALLY_OBSCURED;
     }
     return targetFlags;
+}
+
+bool InputDispatcher::DispatcherTouchState::hasTouchingPointers(ui::LogicalDisplayId displayId,
+                                                                DeviceId deviceId) const {
+    bool hasTouchingPointers = false;
+    forTouchAndCursorStatesOnDisplay(displayId, [&](const TouchState& state) {
+        hasTouchingPointers = state.hasTouchingPointers(deviceId);
+        return hasTouchingPointers;
+    });
+    return hasTouchingPointers;
 }
 
 bool InputDispatcher::DispatcherTouchState::hasTouchingOrHoveringPointers(
