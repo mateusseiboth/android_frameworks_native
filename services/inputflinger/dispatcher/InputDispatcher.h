@@ -420,6 +420,8 @@ private:
         sp<android::gui::WindowInfoHandle> findTouchedForegroundWindow(
                 ui::LogicalDisplayId displayId) const;
 
+        bool hasTouchingPointers(ui::LogicalDisplayId displayId, DeviceId deviceId) const;
+
         bool hasTouchingOrHoveringPointers(ui::LogicalDisplayId displayId, DeviceId deviceId) const;
 
         bool isPointerInWindow(const sp<android::IBinder>& token, ui::LogicalDisplayId displayId,
@@ -745,6 +747,7 @@ private:
             REQUIRES(mLock);
     bool dispatchKeyLocked(nsecs_t currentTime, std::shared_ptr<const KeyEntry> entry,
                            DropReason* dropReason, nsecs_t& nextWakeupTime) REQUIRES(mLock);
+    void cancelStaleTouchLocked(const MotionEntry& entry) REQUIRES(mLock);
     bool dispatchMotionLocked(nsecs_t currentTime, std::shared_ptr<const MotionEntry> entry,
                               DropReason* dropReason, nsecs_t& nextWakeupTime) REQUIRES(mLock);
     void dispatchFocusLocked(nsecs_t currentTime, std::shared_ptr<const FocusEntry> entry)
