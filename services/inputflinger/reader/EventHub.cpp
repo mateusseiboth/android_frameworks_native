@@ -2634,9 +2634,16 @@ void EventHub::openDeviceLocked(const std::string& devicePath) {
     // See if this device is a joystick.
     // Assumes that joysticks always have gamepad buttons in order to distinguish them
     // from other devices such as accelerometers that also have absolute axes.
-    if (haveGamepadButtons) {
+    // PC keyboards and touchpads expose a lone BTN_0 (HID Button page) next to ABS_VOLUME or
+    // ABS_MISC axes, which is no joystick: games read SOURCE_JOYSTICK as a connected controller.
+    // Only the standard joystick axes count, and a touch device needs real joystick buttons.
+    const bool haveJoystickButtons = device->keyBitmask.any(BTN_JOYSTICK, BTN_DIGI);
+    const bool isPlainTouchDevice =
+            device->classes.any(InputDeviceClass::TOUCH | InputDeviceClass::TOUCH_MT) &&
+            !haveJoystickButtons;
+    if (haveGamepadButtons && !isPlainTouchDevice) {
         auto assumedClasses = device->classes | InputDeviceClass::JOYSTICK;
-        for (int i = 0; i <= ABS_MAX; i++) {
+        for (int i = 0; i < ABS_PRESSURE; i++) {
             if (device->absBitmask.test(i) &&
                 (getAbsAxisUsage(i, assumedClasses).test(InputDeviceClass::JOYSTICK))) {
                 device->classes = assumedClasses;
