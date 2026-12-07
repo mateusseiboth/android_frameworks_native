@@ -144,6 +144,10 @@ constexpr nsecs_t SLOW_EVENT_PROCESSING_WARNING_TIMEOUT = 2000 * 1000000LL; // 2
 // Log a warning when an interception call takes longer than this to process.
 constexpr std::chrono::milliseconds SLOW_INTERCEPTION_THRESHOLD = 50ms;
 
+// A touch held only by spy windows and gesture monitors for longer than this is a contact that never
+// lifted: the next finger to go down starts a new gesture instead of joining it.
+constexpr nsecs_t kStaleSpyTouchAge = 3000 * 1000000LL; // 3sec
+
 // Number of recent events to keep for debugging purposes.
 constexpr size_t RECENT_QUEUE_MAX_SIZE = 10;
 
@@ -2182,10 +2186,29 @@ bool InputDispatcher::flushSensor(int deviceId, InputDeviceSensorType sensorType
 // while the touch state still holds the device, the UP of the old gesture was lost, and the state
 // keeps routing every later touch to the windows that held it (a gesture monitor that pilfered the
 // pointer keeps it for good). End the old gesture first so the new touch gets fresh targets.
+//
+// A contact that never lifts (the touch screen controller never reports its release) keeps the
+// device down, so every later finger arrives as a POINTER_DOWN and never as a DOWN: the gesture
+// monitor holding the old contact pilfers each new pointer too, and the touch screen is dead until
+// the screen is locked. A POINTER_DOWN is treated the same way when the old contact is held only by
+// spy windows and gesture monitors (no app window touched it) and has lasted for seconds.
+bool InputDispatcher::isStaleTouchLocked(const MotionEntry& entry) const {
+    if (!isFromSource(entry.source, AINPUT_SOURCE_TOUCHSCREEN)) {
+        return false;
+    }
+    switch (MotionEvent::getActionMasked(entry.action)) {
+        case AMOTION_EVENT_ACTION_DOWN:
+            return mTouchStates.hasTouchingPointers(entry.displayId, entry.deviceId);
+        case AMOTION_EVENT_ACTION_POINTER_DOWN:
+            return mTouchStates.isTouchHeldOnlyBySpies(entry.displayId, entry.deviceId,
+                                                       entry.eventTime, kStaleSpyTouchAge);
+        default:
+            return false;
+    }
+}
+
 void InputDispatcher::cancelStaleTouchLocked(const MotionEntry& entry) {
-    if (entry.action != AMOTION_EVENT_ACTION_DOWN ||
-        !isFromSource(entry.source, AINPUT_SOURCE_TOUCHSCREEN) ||
-        !mTouchStates.hasTouchingPointers(entry.displayId, entry.deviceId)) {
+    if (!isStaleTouchLocked(entry)) {
         return;
     }
     LOG(WARNING) << "Touch down on device " << entry.deviceId
@@ -7798,6 +7821,29 @@ bool InputDispatcher::DispatcherTouchState::hasTouchingPointers(ui::LogicalDispl
         return hasTouchingPointers;
     });
     return hasTouchingPointers;
+}
+
+bool InputDispatcher::DispatcherTouchState::isTouchHeldOnlyBySpies(ui::LogicalDisplayId displayId,
+                                                                   DeviceId deviceId, nsecs_t now,
+                                                                   nsecs_t minAge) const {
+    bool heldOnlyBySpies = false;
+    forTouchAndCursorStatesOnDisplay(displayId, [&](const TouchState& state) {
+        if (!state.hasTouchingPointers(deviceId) ||
+            state.getFirstForegroundWindowHandle(deviceId) != nullptr) {
+            return false;
+        }
+        heldOnlyBySpies = std::all_of(state.windows.begin(), state.windows.end(),
+                                      [&](const TouchedWindow& window) {
+                                          if (!window.hasTouchingPointers(deviceId)) {
+                                              return true;
+                                          }
+                                          const std::optional<nsecs_t> downTime =
+                                                  window.getDownTimeInTarget(deviceId);
+                                          return downTime && now - *downTime > minAge;
+                                      });
+        return heldOnlyBySpies;
+    });
+    return heldOnlyBySpies;
 }
 
 bool InputDispatcher::DispatcherTouchState::hasTouchingOrHoveringPointers(

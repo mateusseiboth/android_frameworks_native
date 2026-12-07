@@ -422,6 +422,11 @@ private:
 
         bool hasTouchingPointers(ui::LogicalDisplayId displayId, DeviceId deviceId) const;
 
+        // Whether the device is down, no foreground window holds it (only spy windows and gesture
+        // monitors do), and every window has held it for longer than minAge.
+        bool isTouchHeldOnlyBySpies(ui::LogicalDisplayId displayId, DeviceId deviceId, nsecs_t now,
+                                    nsecs_t minAge) const;
+
         bool hasTouchingOrHoveringPointers(ui::LogicalDisplayId displayId, DeviceId deviceId) const;
 
         bool isPointerInWindow(const sp<android::IBinder>& token, ui::LogicalDisplayId displayId,
@@ -747,6 +752,7 @@ private:
             REQUIRES(mLock);
     bool dispatchKeyLocked(nsecs_t currentTime, std::shared_ptr<const KeyEntry> entry,
                            DropReason* dropReason, nsecs_t& nextWakeupTime) REQUIRES(mLock);
+    bool isStaleTouchLocked(const MotionEntry& entry) const REQUIRES(mLock);
     void cancelStaleTouchLocked(const MotionEntry& entry) REQUIRES(mLock);
     bool dispatchMotionLocked(nsecs_t currentTime, std::shared_ptr<const MotionEntry> entry,
                               DropReason* dropReason, nsecs_t& nextWakeupTime) REQUIRES(mLock);
