@@ -17,6 +17,7 @@
 #pragma once
 
 #include <com_android_input_flags.h>
+#include <atomic>
 
 #include "AnrTracker.h"
 #include "CancellationOptions.h"
@@ -54,6 +55,7 @@
 #include <utils/Timers.h>
 #include <utils/threads.h>
 #include <bitset>
+#include <atomic>
 #include <condition_variable>
 #include <deque>
 #include <optional>
@@ -125,6 +127,7 @@ public:
     void setMinTimeBetweenUserActivityPokes(std::chrono::milliseconds interval) override;
     void setInputDispatchMode(bool enabled, bool frozen) override;
     void setInputFilterEnabled(bool enabled) override;
+    void setKeyMapperHiddenUid(int32_t uid) override;
     bool setInTouchMode(bool inTouchMode, gui::Pid pid, gui::Uid uid, bool hasPermission,
                         ui::LogicalDisplayId displayId) override;
     void setMaximumObscuringOpacityForTouch(float opacity) override;
@@ -657,6 +660,15 @@ private:
     bool mDispatchEnabled GUARDED_BY(mLock);
     bool mDispatchFrozen GUARDED_BY(mLock);
     bool mInputFilterEnabled GUARDED_BY(mLock);
+
+    // The uid whose windows do not receive the physical keyboard and mouse (the key mapper's
+    // "hide keyboard and mouse" option), or kNoHiddenUid. Written by the input manager service,
+    // read on the dispatcher thread.
+    static constexpr uid_t kNoHiddenUid = static_cast<uid_t>(-1);
+    std::atomic<uid_t> mKeyMapperHiddenUid{kNoHiddenUid};
+    bool isHiddenFromTargetLocked(const EventEntry& entry,
+                                  const std::shared_ptr<Connection>& connection) const
+            REQUIRES(mLock);
 
     // This map is not really needed, but it helps a lot with debugging (dumpsys input).
     // In the java layer, touch mode states are spread across multiple DisplayContent objects,

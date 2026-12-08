@@ -2376,6 +2376,54 @@ void InputDispatcher::logOutboundMotionDetails(const char* prefix, const MotionE
     }
 }
 
+namespace {
+
+bool isPhysicalKeyboardSource(int32_t deviceId, uint32_t source) {
+    // The reserved ids (virtual keyboard, built-in placeholder) and gamepads are not typed on.
+    return deviceId > 0 && (source & AINPUT_SOURCE_KEYBOARD) == AINPUT_SOURCE_KEYBOARD &&
+            (source & (AINPUT_SOURCE_GAMEPAD | AINPUT_SOURCE_DPAD)) == 0;
+}
+
+// Keys the system acts on (Meta, Alt+Tab, Alt+F4, volume, power, brightness, media) and the
+// modifiers of the mapper's own Ctrl+Shift shortcuts keep reaching the window.
+bool isSystemKeyForKeyMapper(int32_t keyCode, int32_t metaState) {
+    if ((metaState & (AMETA_ALT_ON | AMETA_META_ON)) != 0) {
+        return true;
+    }
+    switch (keyCode) {
+        case AKEYCODE_META_LEFT:
+        case AKEYCODE_META_RIGHT:
+        case AKEYCODE_ALT_LEFT:
+        case AKEYCODE_ALT_RIGHT:
+        case AKEYCODE_CTRL_LEFT:
+        case AKEYCODE_CTRL_RIGHT:
+        case AKEYCODE_SHIFT_LEFT:
+        case AKEYCODE_SHIFT_RIGHT:
+        case AKEYCODE_VOLUME_UP:
+        case AKEYCODE_VOLUME_DOWN:
+        case AKEYCODE_VOLUME_MUTE:
+        case AKEYCODE_POWER:
+        case AKEYCODE_SLEEP:
+        case AKEYCODE_WAKEUP:
+        case AKEYCODE_BRIGHTNESS_UP:
+        case AKEYCODE_BRIGHTNESS_DOWN:
+        case AKEYCODE_HOME:
+        case AKEYCODE_BACK:
+        case AKEYCODE_APP_SWITCH:
+        case AKEYCODE_SYSRQ:
+            return true;
+        case AKEYCODE_MEDIA_PLAY_PAUSE:
+        case AKEYCODE_MEDIA_STOP:
+        case AKEYCODE_MEDIA_NEXT:
+        case AKEYCODE_MEDIA_PREVIOUS:
+            return true;
+        default:
+            return false;
+    }
+}
+
+} // namespace
+
 void InputDispatcher::dispatchEventLocked(nsecs_t currentTime,
                                           std::shared_ptr<const EventEntry> eventEntry,
                                           const std::vector<InputTarget>& inputTargets) {
@@ -2390,8 +2438,51 @@ void InputDispatcher::dispatchEventLocked(nsecs_t currentTime,
 
     for (const InputTarget& inputTarget : inputTargets) {
         std::shared_ptr<Connection> connection = inputTarget.connection;
+        if (isHiddenFromTargetLocked(*eventEntry, connection)) {
+            continue;
+        }
         prepareDispatchCycleLocked(currentTime, connection, eventEntry, inputTarget);
     }
+}
+
+// The key mapper hides the physical keyboard and mouse from one game: what they type or move never
+// reaches that app's windows. Touches (the mapper's own included), gamepads and virtual keyboards
+// are not physical keyboards and mice, and the keys the system itself acts on stay.
+bool InputDispatcher::isHiddenFromTargetLocked(const EventEntry& entry,
+                                               const std::shared_ptr<Connection>& connection) const {
+    const uid_t hiddenUid = mKeyMapperHiddenUid.load();
+    if (hiddenUid == kNoHiddenUid || connection == nullptr) {
+        return false;
+    }
+    const sp<WindowInfoHandle> window = mWindowInfos.findWindowHandle(connection->getToken());
+    if (window == nullptr || window->getInfo()->ownerUid.val() != hiddenUid) {
+        return false;
+    }
+    switch (entry.type) {
+        case EventEntry::Type::KEY: {
+            const KeyEntry& key = static_cast<const KeyEntry&>(entry);
+            return isPhysicalKeyboardSource(key.deviceId, key.source) &&
+                    !isSystemKeyForKeyMapper(key.keyCode, key.metaState);
+        }
+        case EventEntry::Type::MOTION: {
+            const MotionEntry& motion = static_cast<const MotionEntry&>(entry);
+            constexpr uint32_t kMouseSources = AINPUT_SOURCE_MOUSE | AINPUT_SOURCE_MOUSE_RELATIVE |
+                    AINPUT_SOURCE_TOUCHPAD;
+            return motion.deviceId > 0 && (motion.source & kMouseSources) != 0 &&
+                    (motion.source & AINPUT_SOURCE_TOUCHSCREEN) == 0;
+        }
+        default:
+            return false;
+    }
+}
+
+void InputDispatcher::setKeyMapperHiddenUid(int32_t uid) {
+    const uid_t value = uid < 0 ? kNoHiddenUid : static_cast<uid_t>(uid);
+    if (mKeyMapperHiddenUid.exchange(value) == value) {
+        return;
+    }
+    // Wake the poll loop: events queued before the change are decided when they are dispatched.
+    mLooper->wake();
 }
 
 void InputDispatcher::cancelEventsForAnrLocked(const std::shared_ptr<Connection>& connection) {
@@ -6370,6 +6461,7 @@ void InputDispatcher::dumpDispatchStateLocked(std::string& dump) const {
     dump += StringPrintf(INDENT "DispatchEnabled: %s\n", toString(mDispatchEnabled));
     dump += StringPrintf(INDENT "DispatchFrozen: %s\n", toString(mDispatchFrozen));
     dump += StringPrintf(INDENT "InputFilterEnabled: %s\n", toString(mInputFilterEnabled));
+    dump += StringPrintf(INDENT "KeyMapperHiddenUid: %d\n", static_cast<int32_t>(mKeyMapperHiddenUid.load()));
     dump += StringPrintf(INDENT "FocusedDisplayId: %s\n", mFocusedDisplayId.toString().c_str());
 
     if (!mFocusedApplicationHandlesByDisplay.empty()) {

@@ -121,6 +121,12 @@ public:
     virtual void setInputFilterEnabled(bool enabled) = 0;
 
     /**
+     * Keep the physical keyboard and mouse from reaching the windows of this uid (-1: nobody).
+     * Touches, gamepads and the keys the system acts on still go through.
+     */
+    virtual void setKeyMapperHiddenUid(int32_t uid) = 0;
+
+    /**
      * Set the touch mode state.
      * Touch mode is a per display state that apps may enter / exit based on specific user
      * interactions with input devices. If <code>inTouchMode</code> is set to true, the display
