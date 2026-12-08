@@ -512,6 +512,9 @@ void TouchpadInputMapper::configureAccelerationCurves() {
 }
 
 std::list<NotifyArgs> TouchpadInputMapper::reset(nsecs_t when) {
+    // Re-read every MT slot (EVIOCGMTSLOTS) so a state the kernel kept across suspend or an
+    // overrun, such as ABS_MT_PRESSURE, is not lost in the accumulator.
+    mMotionAccumulator.reset(getDeviceContext());
     mStateConverter.reset();
     resetGestureInterpreter(when);
     std::list<NotifyArgs> out;
