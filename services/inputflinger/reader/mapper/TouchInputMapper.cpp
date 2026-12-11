@@ -808,7 +808,7 @@ void TouchInputMapper::computeInputTransforms() {
     // Step 2: Rotate the raw coordinates to account for input device orientation. The coordinates
     // will now be in the same orientation as the display in ROTATION_0.
     // Note: Negating an ui::Rotation value will give its inverse rotation.
-    const auto inputDeviceOrientation = ui::Transform::toRotationFlags(-mParameters.orientation);
+    const auto inputDeviceOrientation = ui::Transform::toRotationFlags(-(mParameters.orientation + mDisplayInstallOrientation));
     const ui::Size orientedRawSize = isRotated(inputDeviceOrientation)
             ? ui::Size{mRawPointerAxes.getRawHeight(), mRawPointerAxes.getRawWidth()}
             : ui::Size{mRawPointerAxes.getRawWidth(), mRawPointerAxes.getRawHeight()};
@@ -928,6 +928,10 @@ void TouchInputMapper::configureInputDevice(nsecs_t when, bool* outResetNeeded) 
         const bool viewportOrientationChanged = mViewport.orientation != newViewport.orientation;
         const bool viewportDisplayIdChanged = mViewport.displayId != newViewport.displayId;
         mViewport = newViewport;
+        mDisplayInstallOrientation =
+                mParameters.deviceType == Parameters::DeviceType::TOUCH_SCREEN
+                ? newViewport.installOrientation
+                : ui::ROTATION_0;
 
         if (mDeviceMode == DeviceMode::DIRECT || mDeviceMode == DeviceMode::POINTER) {
             const auto oldDisplayBounds = mDisplayBounds;
@@ -953,7 +957,8 @@ void TouchInputMapper::configureInputDevice(nsecs_t when, bool* outResetNeeded) 
                     mDisplayBounds == oldDisplayBounds && viewportOrientationChanged;
 
             // Apply the input device orientation for the device.
-            mInputDeviceOrientation = mInputDeviceOrientation + mParameters.orientation;
+            mInputDeviceOrientation =
+                    mInputDeviceOrientation + mParameters.orientation + mDisplayInstallOrientation;
             computeInputTransforms();
         } else {
             mDisplayBounds = rawSize;

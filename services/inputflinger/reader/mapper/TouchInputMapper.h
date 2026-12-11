@@ -421,6 +421,10 @@ private:
     // orientation, so it will depend on whether the device is orientation aware.
     ui::Rotation mInputDeviceOrientation{ui::ROTATION_0};
 
+    // How the associated display's panel is mounted. A touch screen sends the panel's own coordinates, so
+    // they are turned back by this on top of the 'touch.orientation' of its configuration.
+    ui::Rotation mDisplayInstallOrientation{ui::ROTATION_0};
+
     // The transform that maps the input device's raw coordinate space to the un-rotated display's
     // coordinate space. InputReader generates events in the un-rotated display's coordinate space.
     ui::Transform mRawToDisplay;

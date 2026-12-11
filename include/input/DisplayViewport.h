@@ -49,6 +49,9 @@ enum class ViewportType : int32_t {
 struct DisplayViewport {
     ui::LogicalDisplayId displayId;
     ui::Rotation orientation;
+    // How the panel is mounted in the device. A touch screen reports its coordinates in the panel's own
+    // orientation, which this undoes before the display's rotation applies.
+    ui::Rotation installOrientation;
     int32_t logicalLeft;
     int32_t logicalTop;
     int32_t logicalRight;
@@ -72,6 +75,7 @@ struct DisplayViewport {
     DisplayViewport()
           : displayId(ui::LogicalDisplayId::INVALID),
             orientation(ui::ROTATION_0),
+            installOrientation(ui::ROTATION_0),
             logicalLeft(0),
             logicalTop(0),
             logicalRight(0),
@@ -90,6 +94,7 @@ struct DisplayViewport {
 
     bool operator==(const DisplayViewport& other) const {
         return displayId == other.displayId && orientation == other.orientation &&
+                installOrientation == other.installOrientation &&
                 logicalLeft == other.logicalLeft && logicalTop == other.logicalTop &&
                 logicalRight == other.logicalRight && logicalBottom == other.logicalBottom &&
                 physicalLeft == other.physicalLeft && physicalTop == other.physicalTop &&
@@ -108,6 +113,7 @@ struct DisplayViewport {
     void setNonDisplayViewport(int32_t width, int32_t height) {
         displayId = ui::LogicalDisplayId::INVALID;
         orientation = ui::ROTATION_0;
+        installOrientation = ui::ROTATION_0;
         logicalLeft = 0;
         logicalTop = 0;
         logicalRight = width;
