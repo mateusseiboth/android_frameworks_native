@@ -928,8 +928,11 @@ void TouchInputMapper::configureInputDevice(nsecs_t when, bool* outResetNeeded) 
         const bool viewportOrientationChanged = mViewport.orientation != newViewport.orientation;
         const bool viewportDisplayIdChanged = mViewport.displayId != newViewport.displayId;
         mViewport = newViewport;
+        // Only the built-in touch screen is mounted with the panel; an external touch monitor reports in
+        // its own panel's orientation, even when it falls back to the internal viewport.
         mDisplayInstallOrientation =
-                mParameters.deviceType == Parameters::DeviceType::TOUCH_SCREEN
+                mParameters.deviceType == Parameters::DeviceType::TOUCH_SCREEN &&
+                        !getDeviceContext().isExternal()
                 ? newViewport.installOrientation
                 : ui::ROTATION_0;
 
