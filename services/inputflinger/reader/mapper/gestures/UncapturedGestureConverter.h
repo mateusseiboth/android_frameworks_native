@@ -88,6 +88,7 @@ private:
     [[nodiscard]] std::list<NotifyArgs> handlePinch(nsecs_t when, nsecs_t readTime,
                                                     const Gesture& gesture);
     [[nodiscard]] std::list<NotifyArgs> endPinch(nsecs_t when, nsecs_t readTime);
+    float getInitialPinchSeparation() const;
 
     [[nodiscard]] std::list<NotifyArgs> enterHover(nsecs_t when, nsecs_t readTime);
     [[nodiscard]] std::list<NotifyArgs> exitHover(nsecs_t when, nsecs_t readTime);
@@ -130,6 +131,14 @@ private:
     // Only used when mCurrentClassification is MULTI_FINGER_SWIPE.
     uint32_t mSwipeFingerCount = 0;
     static constexpr float INITIAL_PINCH_SEPARATION_PX = 200.0;
+    // Apps that measure the pinch from the distance between the two fake fingers instead of
+    // AXIS_GESTURE_PINCH_SCALE_FACTOR (Chrome's web content, ScaleGestureDetector-style code)
+    // only start a scale once that distance is above ViewConfiguration's minimum scaling span
+    // (27 mm, about 120 to 340 px on PC panels) and moved by more than the touch slop, and end it
+    // when the distance drops below the minimum. At 200 px the pinch starts late or never, and
+    // stops after a small zoom out. A fraction of the display width keeps the distance well
+    // above that minimum on any panel and makes the touch slop a smaller part of the gesture.
+    static constexpr float WIDE_PINCH_SEPARATION_FRACTION = 0.3;
     // Only used when mCurrentClassification is PINCH.
     float mPinchFingerSeparation;
     static constexpr size_t MAX_FAKE_FINGERS = 4;

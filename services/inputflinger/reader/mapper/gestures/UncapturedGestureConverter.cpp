@@ -18,11 +18,13 @@
 
 #include "gestures/UncapturedGestureConverter.h"
 
+#include <algorithm>
 #include <ios>
 #include <optional>
 #include <sstream>
 
 #include <android-base/logging.h>
+#include <android-base/properties.h>
 #include <android-base/stringprintf.h>
 #include <ftl/enum.h>
 #include <linux/input-event-codes.h>
@@ -52,6 +54,10 @@ bool isGestureNoFocusChange(MotionClassification classification) {
     }
 }
 
+// "wide" (default) starts the fake pinch fingers a fraction of the display width apart, "stock"
+// keeps AOSP's fixed 200 px.
+constexpr char PINCH_MODE_PROPERTY[] = "persist.sys.pc.touchpad.pinch_mode";
+
 } // namespace
 
 UncapturedGestureConverter::UncapturedGestureConverter(InputReaderContext& readerContext,
@@ -77,6 +83,7 @@ std::string UncapturedGestureConverter::dump() const {
     out << "Enable Tap Timestamp: " << mWhenToEnableTapToClick << "\n";
     out << "Three finger tap shortcut enabled: "
         << (mThreeFingerTapShortcutEnabled ? "enabled" : "disabled") << "\n";
+    out << "Initial pinch separation: " << getInitialPinchSeparation() << "px\n";
     return out.str();
 }
 
@@ -546,7 +553,7 @@ std::list<NotifyArgs> UncapturedGestureConverter::endScroll(nsecs_t when, nsecs_
         std::list<NotifyArgs> out = prepareForFakeFingerGesture(when, readTime);
 
         mCurrentClassification = MotionClassification::PINCH;
-        mPinchFingerSeparation = INITIAL_PINCH_SEPARATION_PX;
+        mPinchFingerSeparation = getInitialPinchSeparation();
         // PointerChoreographer will add the cursor position to these pointers.
         mFakeFingerCoords[0].setAxisValue(AMOTION_EVENT_AXIS_GESTURE_PINCH_SCALE_FACTOR, 1.0);
         mFakeFingerCoords[0].setAxisValue(AMOTION_EVENT_AXIS_X, 0.f - mPinchFingerSeparation / 2);
@@ -581,6 +588,14 @@ std::list<NotifyArgs> UncapturedGestureConverter::endScroll(nsecs_t when, nsecs_
     mFakeFingerCoords[1].setAxisValue(AMOTION_EVENT_AXIS_Y, 0.f);
     return {makeMotionArgs(when, readTime, AMOTION_EVENT_ACTION_MOVE, /*actionButton=*/0,
                            mButtonState, /*pointerCount=*/2, mFakeFingerCoords.data())};
+}
+
+float UncapturedGestureConverter::getInitialPinchSeparation() const {
+    if (android::base::GetProperty(PINCH_MODE_PROPERTY, "wide") == "stock") {
+        return INITIAL_PINCH_SEPARATION_PX;
+    }
+    return std::max(INITIAL_PINCH_SEPARATION_PX,
+                    WIDE_PINCH_SEPARATION_FRACTION * mBoundsInLogicalDisplay.getWidth());
 }
 
 std::list<NotifyArgs> UncapturedGestureConverter::endPinch(nsecs_t when, nsecs_t readTime) {
