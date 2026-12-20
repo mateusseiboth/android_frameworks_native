@@ -186,15 +186,24 @@ bool shouldResampleTool(ToolType toolType) {
 // they are set to zero, so that consumers of these axis values can correctly accumulate the delta.
 // Note that they are not cleared in `InputConsumer::rewriteMessage` because the rewritten event
 // there is a real event containing delta from the last real event.
-constexpr std::array<int32_t, 7> relativeAxesToClearOnResample{
+constexpr std::array<int32_t, 6> relativeAxesToClearOnResample{
         AMOTION_EVENT_AXIS_RELATIVE_X,
         AMOTION_EVENT_AXIS_RELATIVE_Y,
         AMOTION_EVENT_AXIS_GESTURE_X_OFFSET,
         AMOTION_EVENT_AXIS_GESTURE_Y_OFFSET,
         AMOTION_EVENT_AXIS_GESTURE_SCROLL_X_DISTANCE,
         AMOTION_EVENT_AXIS_GESTURE_SCROLL_Y_DISTANCE,
-        AMOTION_EVENT_AXIS_GESTURE_PINCH_SCALE_FACTOR,
 };
+
+// The pinch scale factor is also relative to the previous event, but it multiplies instead of
+// adding, so a resampled event gets the neutral 1 instead of 0. A 0 there is a "scale to nothing"
+// that apps reading only the latest sample (ScaleGestureDetector) turn into a zoom out on every
+// resampled touchpad pinch event. Events without the axis (value 0) are left without it.
+void neutralizePinchScaleFactor(PointerCoords& coords) {
+    if (coords.getAxisValue(AMOTION_EVENT_AXIS_GESTURE_PINCH_SCALE_FACTOR) != 0) {
+        coords.setAxisValue(AMOTION_EVENT_AXIS_GESTURE_PINCH_SCALE_FACTOR, 1.0f);
+    }
+}
 
 } // namespace
 
@@ -733,6 +742,7 @@ void InputConsumer::resampleTouchState(nsecs_t sampleTime, MotionEvent* event,
         for (int32_t axis : relativeAxesToClearOnResample) {
             resampledCoords.setAxisValue(axis, 0);
         }
+        neutralizePinchScaleFactor(resampledCoords);
         ALOGD_IF(debugResampling(),
                  "[%d] - out (%0.3f, %0.3f), cur (%0.3f, %0.3f), "
                  "other (%0.3f, %0.3f), alpha %0.3f",
