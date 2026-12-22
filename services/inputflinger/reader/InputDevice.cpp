@@ -796,6 +796,10 @@ std::optional<int32_t> InputDevice::getLightColor(int32_t lightId) {
     return mController ? mController->getLightColor(lightId) : std::nullopt;
 }
 
+std::optional<int32_t> InputDevice::getLightHwChangedBrightness(int32_t lightId) {
+    return mController ? mController->getLightHwChangedBrightness(lightId) : std::nullopt;
+}
+
 std::optional<int32_t> InputDevice::getLightPlayerId(int32_t lightId) {
     return mController ? mController->getLightPlayerId(lightId) : std::nullopt;
 }

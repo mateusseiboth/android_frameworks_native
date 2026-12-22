@@ -131,6 +131,7 @@ public:
     bool setLightColor(int32_t lightId, int32_t color);
     bool setLightPlayerId(int32_t lightId, int32_t playerId);
     std::optional<int32_t> getLightColor(int32_t lightId);
+    std::optional<int32_t> getLightHwChangedBrightness(int32_t lightId);
     std::optional<int32_t> getLightPlayerId(int32_t lightId);
 
     int32_t getMetaState();
@@ -370,6 +371,10 @@ public:
 
     inline std::optional<int32_t> getLightBrightness(int32_t lightId) {
         return mEventHub->getLightBrightness(mId, lightId);
+    }
+
+    inline std::optional<int32_t> getLightBrightnessHwChanged(int32_t lightId) {
+        return mEventHub->getLightBrightnessHwChanged(mId, lightId);
     }
 
     inline void setLightBrightness(int32_t lightId, int32_t brightness) {

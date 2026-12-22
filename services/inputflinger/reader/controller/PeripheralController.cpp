@@ -61,11 +61,15 @@ PeripheralController::PeripheralController(InputDeviceContext& deviceContext)
 PeripheralController::~PeripheralController() {}
 
 std::optional<std::int32_t> PeripheralController::Light::getRawLightBrightness(int32_t rawLightId) {
+    return scaleRawLightBrightness(rawLightId, context.getLightBrightness(rawLightId));
+}
+
+std::optional<std::int32_t> PeripheralController::Light::scaleRawLightBrightness(
+        int32_t rawLightId, std::optional<int32_t> brightnessOpt) {
     std::optional<RawLightInfo> rawInfoOpt = context.getRawLightInfo(rawLightId);
     if (!rawInfoOpt.has_value()) {
         return std::nullopt;
     }
-    std::optional<int32_t> brightnessOpt = context.getLightBrightness(rawLightId);
     if (!brightnessOpt.has_value()) {
         return std::nullopt;
     }
@@ -151,6 +155,15 @@ std::optional<int32_t> PeripheralController::MonoLight::getLightColor() {
     }
 
     return toArgb(brightness.value(), /*red=*/0, /*green=*/0, /*blue=*/0);
+}
+
+std::optional<int32_t> PeripheralController::MonoLight::getLightHwChangedBrightness() {
+    return scaleRawLightBrightness(rawId, context.getLightBrightnessHwChanged(rawId));
+}
+
+std::optional<int32_t> PeripheralController::MonoLight::getRawMaxBrightness() const {
+    std::optional<RawLightInfo> rawInfo = context.getRawLightInfo(rawId);
+    return rawInfo.has_value() ? rawInfo->maxBrightness : std::nullopt;
 }
 
 std::optional<int32_t> PeripheralController::RgbLight::getLightColor() {
@@ -287,7 +300,7 @@ std::set<BrightnessLevel> PeripheralController::getPreferredBrightnessLevels(
     std::optional<std::string> keyboardBacklightLevels =
             mDeviceContext.getConfiguration().getString("keyboard.backlight.brightnessLevels");
     if (!keyboardBacklightLevels) {
-        return levels;
+        return getHardwareBrightnessLevels(light);
     }
     std::stringstream ss(*keyboardBacklightLevels);
     while (ss.good()) {
@@ -302,6 +315,25 @@ std::set<BrightnessLevel> PeripheralController::getPreferredBrightnessLevels(
             break;
         }
         levels.insert(BrightnessLevel(value));
+    }
+    return levels;
+}
+
+// A keyboard backlight with fewer steps than the framework's 10 default levels (0 to 2 on a
+// Lenovo IdeaPad, #512) gets one level per step: with the default levels, several key presses in a
+// row left the light at the same step. Each level is the value getRawLightBrightness() reads back
+// for its step, and setRawLightBrightness() writes it as that same step.
+std::set<BrightnessLevel> PeripheralController::getHardwareBrightnessLevels(
+        const Light* light) const {
+    std::set<BrightnessLevel> levels;
+    std::optional<int32_t> rawMaxBrightness = light->getRawMaxBrightness();
+    if (!rawMaxBrightness.has_value() || *rawMaxBrightness <= 0 ||
+        *rawMaxBrightness >= MAX_KEYBOARD_BACKLIGHT_STEPS) {
+        return levels;
+    }
+    float ratio = static_cast<float>(MAX_BRIGHTNESS) / *rawMaxBrightness;
+    for (int32_t step = 1; step <= *rawMaxBrightness; step++) {
+        levels.insert(BrightnessLevel(static_cast<int32_t>(step * ratio)));
     }
     return levels;
 }
@@ -558,6 +590,14 @@ std::optional<int32_t> PeripheralController::getLightColor(int32_t lightId) {
     ALOGD_IF(DEBUG_LIGHT_DETAILS, "getLightColor lightId %d type %s color 0x%x", lightId,
              ftl::enum_string(light->type).c_str(), color.value_or(0));
     return color;
+}
+
+std::optional<int32_t> PeripheralController::getLightHwChangedBrightness(int32_t lightId) {
+    auto it = mLights.find(lightId);
+    if (it == mLights.end()) {
+        return std::nullopt;
+    }
+    return it->second->getLightHwChangedBrightness();
 }
 
 bool PeripheralController::setLightPlayerId(int32_t lightId, int32_t playerId) {

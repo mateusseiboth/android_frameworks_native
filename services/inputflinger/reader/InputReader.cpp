@@ -883,6 +883,17 @@ std::optional<int32_t> InputReader::getLightColor(DeviceId deviceId, int32_t lig
     return std::nullopt;
 }
 
+std::optional<int32_t> InputReader::getLightHwChangedBrightness(DeviceId deviceId,
+                                                                int32_t lightId) {
+    std::scoped_lock _l(mLock);
+
+    InputDevice* device = findInputDeviceLocked(deviceId);
+    if (device) {
+        return device->getLightHwChangedBrightness(lightId);
+    }
+    return std::nullopt;
+}
+
 std::optional<int32_t> InputReader::getLightPlayerId(DeviceId deviceId, int32_t lightId) {
     std::scoped_lock _l(mLock);
 

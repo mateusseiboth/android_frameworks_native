@@ -25,6 +25,8 @@ class PeripheralController : public PeripheralControllerInterface {
     /* Number of colors : {red, green, blue} */
     static constexpr size_t COLOR_NUM = 3;
     static constexpr int32_t MAX_BRIGHTNESS = 0xff;
+    // The framework's number of keyboard backlight levels (KeyboardBacklightController).
+    static constexpr int32_t MAX_KEYBOARD_BACKLIGHT_STEPS = 10;
 
 public:
     explicit PeripheralController(InputDeviceContext& deviceContext);
@@ -36,6 +38,7 @@ public:
     bool setLightColor(int32_t lightId, int32_t color) override;
     bool setLightPlayerId(int32_t lightId, int32_t playerId) override;
     std::optional<int32_t> getLightColor(int32_t lightId) override;
+    std::optional<int32_t> getLightHwChangedBrightness(int32_t lightId) override;
     std::optional<int32_t> getLightPlayerId(int32_t lightId) override;
     std::optional<int32_t> getBatteryCapacity(int32_t batteryId) override;
     std::optional<int32_t> getBatteryStatus(int32_t batteryId) override;
@@ -71,6 +74,10 @@ private:
 
         virtual bool setLightColor(int32_t color) { return false; }
         virtual std::optional<int32_t> getLightColor() { return std::nullopt; }
+        // The brightness [0, 255] the hardware last set by itself, as a key the firmware handles.
+        virtual std::optional<int32_t> getLightHwChangedBrightness() { return std::nullopt; }
+        // The light's own number of brightness steps, when it is a single LED that reports them.
+        virtual std::optional<int32_t> getRawMaxBrightness() const { return std::nullopt; }
         virtual bool setLightPlayerId(int32_t playerId) { return false; }
         virtual std::optional<int32_t> getLightPlayerId() { return std::nullopt; }
 
@@ -78,6 +85,8 @@ private:
 
         void configureSuggestedBrightnessLevels();
         std::optional<std::int32_t> getRawLightBrightness(int32_t rawLightId);
+        std::optional<std::int32_t> scaleRawLightBrightness(int32_t rawLightId,
+                                                            std::optional<int32_t> brightnessOpt);
         void setRawLightBrightness(int32_t rawLightId, int32_t brightness);
     };
 
@@ -91,6 +100,8 @@ private:
 
         bool setLightColor(int32_t color) override;
         std::optional<int32_t> getLightColor() override;
+        std::optional<int32_t> getLightHwChangedBrightness() override;
+        std::optional<int32_t> getRawMaxBrightness() const override;
         void dump(std::string& dump) override;
     };
 
@@ -155,6 +166,7 @@ private:
     std::unordered_map<int32_t, std::unique_ptr<Battery>> mBatteries;
 
     std::set<BrightnessLevel> getPreferredBrightnessLevels(const Light* light) const;
+    std::set<BrightnessLevel> getHardwareBrightnessLevels(const Light* light) const;
 };
 
 } // namespace android

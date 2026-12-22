@@ -399,6 +399,10 @@ public:
     virtual bool setLightPlayerId(DeviceId deviceId, int32_t lightId, int32_t playerId) = 0;
     /* Get light color */
     virtual std::optional<int32_t> getLightColor(DeviceId deviceId, int32_t lightId) = 0;
+    /* Get the brightness [0, 255] the hardware last set the light to by itself, if it reports it */
+    virtual std::optional<int32_t> getLightHwChangedBrightness(DeviceId deviceId, int32_t lightId) {
+        return std::nullopt;
+    }
     /* Get light player ID */
     virtual std::optional<int32_t> getLightPlayerId(DeviceId deviceId, int32_t lightId) = 0;
 

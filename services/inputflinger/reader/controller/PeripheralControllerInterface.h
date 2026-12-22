@@ -42,6 +42,9 @@ public:
     virtual bool setLightColor(int32_t lightId, int32_t color) = 0;
     virtual bool setLightPlayerId(int32_t lightId, int32_t playerId) = 0;
     virtual std::optional<int32_t> getLightColor(int32_t lightId) = 0;
+    virtual std::optional<int32_t> getLightHwChangedBrightness(int32_t lightId) {
+        return std::nullopt;
+    }
     virtual std::optional<int32_t> getLightPlayerId(int32_t lightId) = 0;
 
     virtual void populateDeviceInfo(InputDeviceInfo* deviceInfo) = 0;
