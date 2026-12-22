@@ -1512,6 +1512,27 @@ std::optional<int32_t> EventHub::getLightBrightness(RawDeviceId deviceId, int32_
     return std::stoi(buffer);
 }
 
+std::optional<int32_t> EventHub::getLightBrightnessHwChanged(RawDeviceId deviceId,
+                                                             int32_t lightId) const {
+    std::scoped_lock _l(mLock);
+
+    const auto infos = getLightInfoLocked(deviceId);
+    auto it = infos.find(lightId);
+    if (it == infos.end()) {
+        return std::nullopt;
+    }
+    // Present with CONFIG_LEDS_BRIGHTNESS_HW_CHANGED on an LED whose driver sets
+    // LED_BRIGHT_HW_CHANGED, such as the keyboard backlight of ideapad_laptop, asus-wmi,
+    // dell-laptop or thinkpad_acpi; reading it fails with ENODATA until the first change.
+    std::string buffer;
+    int32_t brightness;
+    if (!base::ReadFileToString(it->second.path / "brightness_hw_changed", &buffer) ||
+        !base::ParseInt(base::Trim(buffer), &brightness, 0)) {
+        return std::nullopt;
+    }
+    return brightness;
+}
+
 std::optional<std::unordered_map<LightColor, int32_t>> EventHub::getLightIntensities(
         RawDeviceId deviceId, int32_t lightId) const {
     std::scoped_lock _l(mLock);

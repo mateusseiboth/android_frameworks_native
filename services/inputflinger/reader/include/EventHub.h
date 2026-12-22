@@ -323,6 +323,12 @@ public:
                                                         int32_t lightId) const = 0;
     virtual std::optional<int32_t> getLightBrightness(RawDeviceId deviceId,
                                                       int32_t lightId) const = 0;
+    // The brightness the hardware last set by itself (the LED's brightness_hw_changed), or none if
+    // it never did or the LED cannot report it.
+    virtual std::optional<int32_t> getLightBrightnessHwChanged(RawDeviceId deviceId,
+                                                               int32_t lightId) const {
+        return std::nullopt;
+    }
     virtual void setLightBrightness(RawDeviceId deviceId, int32_t lightId, int32_t brightness) = 0;
     virtual std::optional<std::unordered_map<LightColor, int32_t>> getLightIntensities(
             RawDeviceId deviceId, int32_t lightId) const = 0;
@@ -555,6 +561,8 @@ public:
 
     std::optional<int32_t> getLightBrightness(RawDeviceId deviceId,
                                               int32_t lightId) const override final;
+    std::optional<int32_t> getLightBrightnessHwChanged(RawDeviceId deviceId,
+                                                       int32_t lightId) const override final;
     void setLightBrightness(RawDeviceId deviceId, int32_t lightId,
                             int32_t brightness) override final;
     std::optional<std::unordered_map<LightColor, int32_t>> getLightIntensities(

@@ -124,6 +124,9 @@ public:
 
     std::optional<int32_t> getLightColor(DeviceId deviceId, int32_t lightId) override;
 
+    std::optional<int32_t> getLightHwChangedBrightness(DeviceId deviceId,
+                                                       int32_t lightId) override;
+
     std::optional<int32_t> getLightPlayerId(DeviceId deviceId, int32_t lightId) override;
 
     std::optional<std::string> getBluetoothAddress(DeviceId deviceId) const override;
