@@ -5068,9 +5068,18 @@ bool InputDispatcher::shouldRejectInjectedMotionLocked(const MotionEvent& motion
     // input filter. Print an error if the stream becomes inconsistent with this event.
     // An inconsistent injected event sent could cause a crash in the later stages of
     // dispatching pipeline.
-    auto [it, _] = mInputFilterVerifiersByDisplay.try_emplace(displayId,
+    // PC (#469): a mouse or touchpad stream may go down on one display and come up on another one
+    // of the same topology (a window dragged to the other screen). The inbound verifier and the
+    // touch state key such streams by the topology's primary display, and so must this one: keyed
+    // by the raw display, the display the drag started on keeps a pointer down after the release
+    // on the other screen, and its later hovers and clicks are called inconsistent and dropped.
+    // Every mouse event comes through here while the accessibility input filter is installed.
+    const ui::LogicalDisplayId verifierDisplayId = isMouseOrTouchpad(motionEvent.getSource())
+            ? mWindowInfos.getPrimaryDisplayId(displayId)
+            : displayId;
+    auto [it, _] = mInputFilterVerifiersByDisplay.try_emplace(verifierDisplayId,
                                                               std::string("Injection on ") +
-                                                                      displayId.toString());
+                                                                      verifierDisplayId.toString());
     InputVerifier& verifier = it->second;
 
     Result<bool> result =
