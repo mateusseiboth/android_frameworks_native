@@ -103,6 +103,7 @@ private:
 
     PointerCaptureMode mCaptureMode = PointerCaptureMode::UNCAPTURED;
     int32_t mPointerSpeed = 0;
+    int32_t mScrollSpeed = 0;
     bool mAccelerationEnabled = true;
     bool mResettingInterpreter = false;
     std::vector<Gesture> mGesturesToProcess;
