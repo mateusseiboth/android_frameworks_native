@@ -403,6 +403,7 @@ std::list<NotifyArgs> TouchpadInputMapper::reconfigure(nsecs_t when,
     std::list<NotifyArgs> out;
     if (!changes.any() || changes.test(InputReaderConfiguration::Change::TOUCHPAD_SETTINGS)) {
         mPointerSpeed = config.touchpadPointerSpeed;
+        mScrollSpeed = config.touchpadScrollSpeed;
         mAccelerationEnabled = config.touchpadAccelerationEnabled;
         configureAccelerationCurves();
         mPropertyProvider.getProperty("Scroll X Out Scale").setRealValues({1.0});
@@ -495,10 +496,11 @@ void TouchpadInputMapper::configureAccelerationCurves() {
                                          .reciprocal = 0}};
     } else if (mAccelerationEnabled) {
         pointerCurve = createAccelerationCurveForPointerSensitivity(mPointerSpeed);
-        scrollCurve = pointerCurve;
+        // Scrolling has its own speed so the user can tune it apart from the cursor.
+        scrollCurve = createAccelerationCurveForPointerSensitivity(mScrollSpeed);
     } else {
         pointerCurve = createFlatAccelerationCurve(mPointerSpeed);
-        scrollCurve = pointerCurve;
+        scrollCurve = createFlatAccelerationCurve(mScrollSpeed);
     }
     mPropertyProvider.getProperty("Use Custom Touchpad Pointer Accel Curve").setBoolValues({true});
     GesturesProp accelCurveProp = mPropertyProvider.getProperty("Pointer Accel Curve");

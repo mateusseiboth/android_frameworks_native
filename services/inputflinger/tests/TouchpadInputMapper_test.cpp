@@ -497,6 +497,7 @@ TEST_F(TouchpadInputMapperTest, TouchpadHardwareState) {
 TEST_F(TouchpadInputMapperTest, TouchpadAccelerationDisabled) {
     mReaderConfiguration.touchpadAccelerationEnabled = false;
     mReaderConfiguration.touchpadPointerSpeed = 3;
+    mReaderConfiguration.touchpadScrollSpeed = 3;
 
     reconfigureMapper(ARBITRARY_TIME, mReaderConfiguration,
                       InputReaderConfiguration::Change::TOUCHPAD_SETTINGS);
@@ -509,6 +510,7 @@ TEST_F(TouchpadInputMapperTest, TouchpadAccelerationEnabled) {
     // Enable touchpad acceleration.
     mReaderConfiguration.touchpadAccelerationEnabled = true;
     mReaderConfiguration.touchpadPointerSpeed = 3;
+    mReaderConfiguration.touchpadScrollSpeed = 3;
 
     reconfigureMapper(ARBITRARY_TIME, mReaderConfiguration,
                       InputReaderConfiguration::Change::TOUCHPAD_SETTINGS);
@@ -516,6 +518,22 @@ TEST_F(TouchpadInputMapperTest, TouchpadAccelerationEnabled) {
     // Use createAccelerationCurveForPointerSensitivity to get expected curve segments.
     ASSERT_NO_FATAL_FAILURE(assertBothCurvesEqual(createAccelerationCurveForPointerSensitivity(
             mReaderConfiguration.touchpadPointerSpeed)));
+}
+
+TEST_F(TouchpadInputMapperTest, ScrollCurveUsesScrollSpeedNotPointerSpeed) {
+    mReaderConfiguration.touchpadAccelerationEnabled = true;
+    mReaderConfiguration.touchpadPointerSpeed = 3;
+    mReaderConfiguration.touchpadScrollSpeed = -4;
+
+    reconfigureMapper(ARBITRARY_TIME, mReaderConfiguration,
+                      InputReaderConfiguration::Change::TOUCHPAD_SETTINGS);
+
+    ASSERT_NO_FATAL_FAILURE(assertAccelCurvePropEquals("Pointer Accel Curve",
+                                                       createAccelerationCurveForPointerSensitivity(
+                                                               3)));
+    ASSERT_NO_FATAL_FAILURE(assertAccelCurvePropEquals("Scroll Accel Curve",
+                                                       createAccelerationCurveForPointerSensitivity(
+                                                               -4)));
 }
 
 TEST_F(TouchpadInputMapperTest, AccelerationDisabledDuringCapture) {
@@ -537,6 +555,7 @@ TEST_F(TouchpadInputMapperTest, AccelerationDisabledDuringCapture) {
 TEST_F(TouchpadInputMapperTest, ExitingCaptureWithAccelerationDisabledDoesntReenable) {
     mReaderConfiguration.touchpadAccelerationEnabled = false;
     mReaderConfiguration.touchpadPointerSpeed = 3;
+    mReaderConfiguration.touchpadScrollSpeed = 3;
     reconfigureMapper(ARBITRARY_TIME, mReaderConfiguration,
                       InputReaderConfiguration::Change::TOUCHPAD_SETTINGS);
 
@@ -569,6 +588,7 @@ TEST_F(TouchpadInputMapperTest, ChangingSettingsDuringCaptureDoesntReenableAccel
     // since we're in pointer capture.
     mReaderConfiguration.touchpadAccelerationEnabled = true;
     mReaderConfiguration.touchpadPointerSpeed = NEW_POINTER_SPEED;
+    mReaderConfiguration.touchpadScrollSpeed = NEW_POINTER_SPEED;
     reconfigureMapper(ARBITRARY_TIME, mReaderConfiguration,
                       InputReaderConfiguration::Change::TOUCHPAD_SETTINGS);
     ASSERT_NO_FATAL_FAILURE(assertRelativeModeCurvesInUse());

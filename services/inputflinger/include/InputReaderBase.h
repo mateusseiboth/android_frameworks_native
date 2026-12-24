@@ -192,6 +192,10 @@ struct InputReaderConfiguration {
     // The touchpad pointer speed, as a number from -7 (slowest) to 7 (fastest).
     int32_t touchpadPointerSpeed;
 
+    // The touchpad scroll speed, as a number from -7 (slowest) to 7 (fastest). It builds the scroll
+    // acceleration curve on its own, so scrolling can differ from the pointer speed.
+    int32_t touchpadScrollSpeed;
+
     // True to invert the touchpad scrolling direction, so that moving two fingers downwards on the
     // touchpad scrolls the content upwards.
     bool touchpadNaturalScrollingEnabled;
@@ -272,6 +276,7 @@ struct InputReaderConfiguration {
             pointerGesturesEnabled(true),
             pointerCaptureRequest(),
             touchpadPointerSpeed(0),
+            touchpadScrollSpeed(0),
             touchpadNaturalScrollingEnabled(true),
             touchpadTapToClickEnabled(true),
             touchpadTapDraggingEnabled(false),
