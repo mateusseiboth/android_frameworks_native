@@ -447,7 +447,11 @@ static std::unordered_map<int32_t /*lightId*/, RawLightInfo> readLightsConfigura
 
     if (config) {
         auto additionalLights = config->getString("device.additionalSysfsLedsNode");
-        if (additionalLights) {
+        // One IDC file serves every keyboard with the same ids, and only some of those machines
+        // have the LED it names. A path that does not exist is no light: registered anyway, it
+        // became a keyboard backlight that every brightness write failed on.
+        std::error_code errorCode;
+        if (additionalLights && std::filesystem::exists(*additionalLights, errorCode)) {
             ALOGI("IDC specifies additional path for lights at '%s'",
                   additionalLights.value().c_str());
             paths.push_back(std::filesystem::path(additionalLights.value()));
