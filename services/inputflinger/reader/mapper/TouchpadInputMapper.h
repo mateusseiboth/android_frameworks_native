@@ -79,6 +79,7 @@ private:
                                  const InputReaderConfiguration& readerConfig);
     void configureAccelerationCurves();
     void updatePalmDetectionMetrics();
+    void applyPointerHysteresis();
     [[nodiscard]] std::list<NotifyArgs> sendHardwareState(nsecs_t when, nsecs_t readTime,
                                                           SelfContainedHardwareState schs);
     [[nodiscard]] std::list<NotifyArgs> processGestures(nsecs_t when, nsecs_t readTime);

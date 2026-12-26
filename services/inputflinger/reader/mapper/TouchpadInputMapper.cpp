@@ -357,11 +357,23 @@ void TouchpadInputMapper::dump(std::string& dump) {
                          toString(mDisplayId, streamableToString).c_str());
 }
 
+// The pointer follows a finger only once it leaves a box of 1 mm around the last position given,
+// the gestures library's box filter, off by default. Without it the noise of a touchpad's sensor
+// reaches the pointer, which wobbles under a resting finger and shakes along a slow stroke (#606,
+// an ALPS DualPoint touchpad). libinput keeps the same half millimeter of hysteresis on each side.
+// An IDC file may still set its own box (gestureProp.Box_Width, gestureProp.Box_Height).
+void TouchpadInputMapper::applyPointerHysteresis() {
+    constexpr double kBoxSizeMm = 1.0;
+    mPropertyProvider.getProperty("Box Width").setRealValues({kBoxSizeMm});
+    mPropertyProvider.getProperty("Box Height").setRealValues({kBoxSizeMm});
+}
+
 std::list<NotifyArgs> TouchpadInputMapper::reconfigure(nsecs_t when,
                                                        const InputReaderConfiguration& config,
                                                        ConfigurationChanges changes) {
     if (!changes.any()) {
         // First time configuration
+        applyPointerHysteresis();
         mPropertyProvider.loadPropertiesFromIdcFile(getDeviceContext().getConfiguration());
     }
 
