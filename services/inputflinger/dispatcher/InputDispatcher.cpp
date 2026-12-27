@@ -84,6 +84,14 @@ namespace android::inputdispatcher {
 
 namespace {
 
+// PC (#486): a mouse wheel scroll with exactly Ctrl and Meta held.
+bool isDeskScroll(const NotifyMotionArgs& args) {
+    constexpr int32_t modifiers = AMETA_CTRL_ON | AMETA_META_ON | AMETA_ALT_ON | AMETA_SHIFT_ON;
+    return args.action == AMOTION_EVENT_ACTION_SCROLL &&
+            isFromSource(args.source, AINPUT_SOURCE_MOUSE) &&
+            (args.metaState & modifiers) == (AMETA_CTRL_ON | AMETA_META_ON);
+}
+
 template <class Entry>
 void ensureEventTraced(const Entry& entry) {
     if (!entry.traceTracker) {
@@ -4887,6 +4895,13 @@ void InputDispatcher::notifyMotion(const NotifyMotionArgs& args) {
                 mVerifiersByDisplay.erase(it);
             }
         }
+    }
+
+    if (isDeskScroll(args) &&
+        mPolicy.interceptDeskScroll(args.displayId,
+                                    args.pointerCoords[0].getAxisValue(AMOTION_EVENT_AXIS_VSCROLL),
+                                    args.eventTime)) {
+        return;
     }
 
     uint32_t policyFlags = args.policyFlags;

@@ -118,6 +118,13 @@ public:
                                                int32_t action, nsecs_t when,
                                                uint32_t& policyFlags) = 0;
 
+    /* PC (#486): offers the policy a mouse wheel scroll made with exactly Ctrl and Meta held, before
+     * it is queued. Returns true when the policy used it, and the event is then dropped and never
+     * reaches a window. Only called for that action and modifier combination. */
+    virtual bool interceptDeskScroll(ui::LogicalDisplayId, float /*vscroll*/, nsecs_t /*when*/) {
+        return false;
+    }
+
     /* Allows the policy a chance to intercept a key before dispatching. */
     virtual std::variant<nsecs_t, inputdispatcher::KeyEntry::InterceptKeyResult>
     interceptKeyBeforeDispatching(const sp<IBinder>& token, const KeyEvent& keyEvent,
