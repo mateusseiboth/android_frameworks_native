@@ -44,12 +44,18 @@ public:
 
 private:
     SelfContainedHardwareState produceHardwareState(nsecs_t when);
+    int64_t resolveMscTimestamp(nsecs_t when);
 
     const InputDeviceContext& mDeviceContext;
     CursorButtonAccumulator mCursorButtonAccumulator;
     MultiTouchMotionAccumulator& mMotionAccumulator;
     TouchButtonAccumulator mTouchButtonAccumulator;
     int32_t mMscTimestamp = 0;
+    bool mHasMscTimestampInFrame = false;
+    // The last frame that carried MSC_TIMESTAMP, for the frames hid-multitouch sends without it.
+    bool mHasMscTimestampReference = false;
+    int64_t mLastMscTimestamp = 0;
+    nsecs_t mLastMscTimestampWhen = 0;
 };
 
 } // namespace android
