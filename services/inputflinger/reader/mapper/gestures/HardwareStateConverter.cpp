@@ -19,6 +19,7 @@
 // clang-format on
 #include "gestures/HardwareStateConverter.h"
 
+#include <algorithm>
 #include <chrono>
 #include <vector>
 
@@ -41,10 +42,11 @@ std::optional<SelfContainedHardwareState> HardwareStateConverter::processRawEven
     if (rawEvent.type == EV_SYN && rawEvent.code == SYN_REPORT) {
         out = produceHardwareState(rawEvent.when);
         mMotionAccumulator.finishSync();
-        mMscTimestamp = 0;
+        mHasMscTimestampInFrame = false;
     }
     if (rawEvent.type == EV_MSC && rawEvent.code == MSC_TIMESTAMP) {
         mMscTimestamp = rawEvent.value;
+        mHasMscTimestampInFrame = true;
     }
     mCursorButtonAccumulator.process(rawEvent);
     mMotionAccumulator.process(rawEvent);
@@ -57,7 +59,8 @@ SelfContainedHardwareState HardwareStateConverter::produceHardwareState(nsecs_t 
     // The gestures library uses doubles to represent timestamps in seconds.
     schs.state.timestamp = std::chrono::duration<stime_t>(std::chrono::nanoseconds(when)).count();
     schs.state.msc_timestamp =
-            std::chrono::duration<stime_t>(std::chrono::microseconds(mMscTimestamp)).count();
+            std::chrono::duration<stime_t>(std::chrono::microseconds(resolveMscTimestamp(when)))
+                    .count();
 
     schs.state.buttons_down = 0;
     if (mCursorButtonAccumulator.isLeftPressed()) {
@@ -104,10 +107,36 @@ SelfContainedHardwareState HardwareStateConverter::produceHardwareState(nsecs_t 
     return schs;
 }
 
+// The gestures library reads an msc_timestamp of 0 as "the device clock restarted": it re-bases
+// its clock on that frame, and the next real MSC_TIMESTAMP is then added to the system time,
+// pushing the touchpad clock seconds into the future until the next 0 pulls it back. hid-multitouch
+// sends some frames without MSC_TIMESTAMP (the lift-off of a contact it reported as a palm, the
+// sticky-finger release), so a touchpad that does report MSC_TIMESTAMP must not get 0 for them.
+// Such a frame gets the last device timestamp moved forward by the system time elapsed since.
+int64_t HardwareStateConverter::resolveMscTimestamp(nsecs_t when) {
+    if (mHasMscTimestampInFrame) {
+        mLastMscTimestamp = mMscTimestamp;
+        mLastMscTimestampWhen = when;
+        mHasMscTimestampReference = true;
+        return mMscTimestamp;
+    }
+    if (!mHasMscTimestampReference) {
+        return 0;
+    }
+    const nsecs_t elapsed = std::max<nsecs_t>(0, when - mLastMscTimestampWhen);
+    return mLastMscTimestamp +
+            std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::nanoseconds(elapsed))
+                    .count();
+}
+
 void HardwareStateConverter::reset() {
     mCursorButtonAccumulator.reset(mDeviceContext);
     mTouchButtonAccumulator.reset();
     mMscTimestamp = 0;
+    mHasMscTimestampInFrame = false;
+    mHasMscTimestampReference = false;
+    mLastMscTimestamp = 0;
+    mLastMscTimestampWhen = 0;
 }
 
 } // namespace android
