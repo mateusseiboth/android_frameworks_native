@@ -403,6 +403,8 @@ TouchInputMapper::Parameters TouchInputMapper::computeParameters(
     parameters.enableForInactiveViewport =
             config.getBool("touch.enableForInactiveViewport").value_or(false);
 
+    parameters.absoluteMouse = config.getBool("touch.absoluteMouse").value_or(false);
+
     return parameters;
 }
 
@@ -452,6 +454,7 @@ void TouchInputMapper::dumpParameters(std::string& dump) {
                          toString(mParameters.usiVersion, toString).c_str());
     dump += StringPrintf(INDENT4 "EnableForInactiveViewport: %s\n",
                          toString(mParameters.enableForInactiveViewport));
+    dump += StringPrintf(INDENT4 "AbsoluteMouse: %s\n", toString(mParameters.absoluteMouse));
 }
 
 void TouchInputMapper::configureRawPointerAxes() {
@@ -835,13 +838,15 @@ void TouchInputMapper::computeInputTransforms() {
     //   aspect ratio, since it is likely to be untrue for devices like external drawing tablets.
     //   In this case, we used a fixed scale so that 1) we use the same scale across both the x and
     //   y axes to ensure the mapping does not stretch gestures, and 2) the entire region of the
-    //   display can be reached by the touch device.
+    //   display can be reached by the touch device. An absolute mouse (touch.absoluteMouse) is
+    //   the exception: its surface is the display itself, like a touch screen's.
     // - From this point onward, we are no longer in the discrete space of the raw coordinates but
     //   are in the continuous space of the logical display.
     ui::Transform scaleRawToDisplay;
     const float xScale = static_cast<float>(mViewport.deviceWidth) / rotatedRawSize.width;
     const float yScale = static_cast<float>(mViewport.deviceHeight) / rotatedRawSize.height;
-    if (mDeviceMode == DeviceMode::DIRECT) {
+    if (mDeviceMode == DeviceMode::DIRECT ||
+        (mDeviceMode == DeviceMode::POINTER && mParameters.absoluteMouse)) {
         scaleRawToDisplay.set(xScale, 0, 0, yScale);
     } else if (mDeviceMode == DeviceMode::POINTER) {
         const float fixedScale = std::max(xScale, yScale);

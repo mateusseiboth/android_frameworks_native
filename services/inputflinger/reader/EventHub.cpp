@@ -2695,11 +2695,14 @@ void EventHub::openDeviceLocked(const std::string& devicePath) {
     }
 
     // An absolute pointer whose input device configuration sets touch.emulateTouch (QEMU's
-    // usb-tablet and virtio-tablet-pci) has no useful class above: usb-tablet has no BTN_TOUCH
-    // and no relative axes, and virtio-tablet also reports wheel keys that make it a keyboard.
-    // Make it a single-touch device, and only that: its primary button is the touch contact.
+    // usb-tablet and virtio-tablet-pci) or touch.absoluteMouse (Hyper-V's synthetic mouse) has no
+    // useful class above: usb-tablet and the Hyper-V mouse have no BTN_TOUCH and no relative
+    // axes, and virtio-tablet also reports wheel keys that make it a keyboard. Make it a
+    // single-touch device, and only that: with touch.emulateTouch its primary button is the touch
+    // contact, with touch.absoluteMouse the touch mapper turns it into a mouse with a pointer.
     if (device->configuration &&
-        device->configuration->getBool("touch.emulateTouch").value_or(false) &&
+        (device->configuration->getBool("touch.emulateTouch").value_or(false) ||
+         device->configuration->getBool("touch.absoluteMouse").value_or(false)) &&
         device->absBitmask.test(ABS_X) && device->absBitmask.test(ABS_Y)) {
         device->classes = ftl::Flags<InputDeviceClass>(0) | InputDeviceClass::TOUCH;
     }

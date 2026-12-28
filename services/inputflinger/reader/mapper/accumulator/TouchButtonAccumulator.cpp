@@ -27,6 +27,11 @@ void TouchButtonAccumulator::configure() {
     // BTN_TOUCH, so InputReader would never see a touch. When its input device configuration asks
     // for it, the primary button is the touch contact instead.
     mEmulateTouch = mDeviceContext.getConfiguration().getBool("touch.emulateTouch").value_or(false);
+    // An absolute pointer that is a mouse (Hyper-V's synthetic mouse, which follows the host's
+    // pointer over the VM window) is always in range as a mouse tool: it hovers with its buttons
+    // up, its buttons are mouse buttons, and Android draws the mouse pointer for it.
+    mAbsoluteMouse =
+            mDeviceContext.getConfiguration().getBool("touch.absoluteMouse").value_or(false);
     mHaveStylus = mDeviceContext.hasScanCode(BTN_TOOL_PEN) ||
             mDeviceContext.hasScanCode(BTN_TOOL_RUBBER) ||
             mDeviceContext.hasScanCode(BTN_TOOL_BRUSH) ||
@@ -48,7 +53,7 @@ void TouchButtonAccumulator::reset() {
     mBtnToolBrush = mDeviceContext.isKeyPressed(BTN_TOOL_BRUSH);
     mBtnToolPencil = mDeviceContext.isKeyPressed(BTN_TOOL_PENCIL);
     mBtnToolAirbrush = mDeviceContext.isKeyPressed(BTN_TOOL_AIRBRUSH);
-    mBtnToolMouse = mDeviceContext.isKeyPressed(BTN_TOOL_MOUSE);
+    mBtnToolMouse = mAbsoluteMouse || mDeviceContext.isKeyPressed(BTN_TOOL_MOUSE);
     mBtnToolLens = mDeviceContext.isKeyPressed(BTN_TOOL_LENS);
     mBtnToolDoubleTap = mDeviceContext.isKeyPressed(BTN_TOOL_DOUBLETAP);
     mBtnToolTripleTap = mDeviceContext.isKeyPressed(BTN_TOOL_TRIPLETAP);
@@ -99,7 +104,7 @@ void TouchButtonAccumulator::process(const RawEvent& rawEvent) {
                 mBtnToolAirbrush = rawEvent.value;
                 break;
             case BTN_TOOL_MOUSE:
-                mBtnToolMouse = rawEvent.value;
+                mBtnToolMouse = mAbsoluteMouse || rawEvent.value;
                 break;
             case BTN_TOOL_LENS:
                 mBtnToolLens = rawEvent.value;

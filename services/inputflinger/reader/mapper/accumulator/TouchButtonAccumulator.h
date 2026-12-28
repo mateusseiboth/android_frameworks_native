@@ -55,6 +55,9 @@ private:
     // touch.emulateTouch: BTN_LEFT presses are the touch contact (an absolute pointer with no
     // BTN_TOUCH, such as QEMU's usb-tablet and virtio-tablet-pci).
     bool mEmulateTouch{};
+    // touch.absoluteMouse: an absolute pointer that is a mouse, always in range as ToolType::MOUSE
+    // (Hyper-V's synthetic mouse).
+    bool mAbsoluteMouse{};
 
     bool mBtnTouch{};
     bool mBtnStylus{};

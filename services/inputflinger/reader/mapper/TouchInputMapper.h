@@ -245,6 +245,11 @@ protected:
 
         // Allows touches while the display is off.
         bool enableForInactiveViewport;
+
+        // touch.absoluteMouse: an absolute pointer that is a mouse whose surface is the display
+        // itself, such as a virtual machine's mouse that follows the host's pointer over the VM
+        // window. In pointer mode each axis spans the whole display, as on a touch screen.
+        bool absoluteMouse;
     } mParameters;
 
     // Immutable calibration parameters in parsed form.
