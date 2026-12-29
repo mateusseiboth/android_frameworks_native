@@ -21,6 +21,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <map>
 #include <vector>
 
 #include <com_android_input_flags.h>
@@ -32,7 +33,8 @@ HardwareStateConverter::HardwareStateConverter(const InputDeviceContext& deviceC
                                                MultiTouchMotionAccumulator& motionAccumulator)
       : mDeviceContext(deviceContext),
         mMotionAccumulator(motionAccumulator),
-        mTouchButtonAccumulator(deviceContext) {
+        mTouchButtonAccumulator(deviceContext),
+        mIsSemiMt(deviceContext.hasInputProperty(INPUT_PROP_SEMI_MT)) {
     mTouchButtonAccumulator.configure();
 }
 
@@ -101,6 +103,9 @@ SelfContainedHardwareState HardwareStateConverter::produceHardwareState(nsecs_t 
                 ? FingerState::ToolType::kPalm
                 : FingerState::ToolType::kFinger;
     }
+    if (mIsSemiMt) {
+        moveWithFirstContact(schs.fingers);
+    }
     schs.state.fingers = schs.fingers.data();
     schs.state.finger_cnt = schs.fingers.size();
     schs.state.touch_cnt = mTouchButtonAccumulator.getTouchCount();
@@ -129,6 +134,35 @@ int64_t HardwareStateConverter::resolveMscTimestamp(nsecs_t when) {
                     .count();
 }
 
+// A semi-MT touchpad (INPUT_PROP_SEMI_MT: ALPS v3-v5, older Synaptics and Elantech) tracks one
+// contact; the other slots are corners of the bounding box of all fingers, taken from a coarse
+// sensor bitmap. Such a corner stands still while the finger moves and then jumps by a bitmap step
+// (4 mm on an ALPS v3), so the gestures library sees one finger resting and one moving and reads a
+// two finger scroll as pointer motion, with jumps. As libinput does for these pads, the other
+// contacts move with the first one: each keeps the offset from the first contact that it had in
+// the frame it appeared, so the fingers stay as far apart as they landed and move together.
+void HardwareStateConverter::moveWithFirstContact(std::vector<FingerState>& fingers) {
+    if (fingers.empty()) {
+        mSemiMtOffsets.clear();
+        return;
+    }
+    const FingerState& first = fingers.front();
+    if (first.tracking_id != mSemiMtFirstTrackingId) {
+        mSemiMtFirstTrackingId = first.tracking_id;
+        mSemiMtOffsets.clear();
+    }
+    std::map<short, SemiMtOffset> offsets;
+    for (auto finger = fingers.begin() + 1; finger != fingers.end(); ++finger) {
+        const SemiMtOffset landed{finger->position_x - first.position_x,
+                                  finger->position_y - first.position_y};
+        const auto entry = mSemiMtOffsets.try_emplace(finger->tracking_id, landed).first;
+        finger->position_x = first.position_x + entry->second.x;
+        finger->position_y = first.position_y + entry->second.y;
+        offsets.insert(*entry);
+    }
+    mSemiMtOffsets = std::move(offsets);
+}
+
 void HardwareStateConverter::reset() {
     mCursorButtonAccumulator.reset(mDeviceContext);
     mTouchButtonAccumulator.reset();
@@ -137,6 +171,8 @@ void HardwareStateConverter::reset() {
     mHasMscTimestampReference = false;
     mLastMscTimestamp = 0;
     mLastMscTimestampWhen = 0;
+    mSemiMtFirstTrackingId = -1;
+    mSemiMtOffsets.clear();
 }
 
 } // namespace android
