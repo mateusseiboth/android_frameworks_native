@@ -16,8 +16,10 @@
 
 #pragma once
 
+#include <map>
 #include <optional>
 #include <set>
+#include <vector>
 
 #include <utils/Timers.h>
 
@@ -45,6 +47,7 @@ public:
 private:
     SelfContainedHardwareState produceHardwareState(nsecs_t when);
     int64_t resolveMscTimestamp(nsecs_t when);
+    void moveWithFirstContact(std::vector<FingerState>& fingers);
 
     const InputDeviceContext& mDeviceContext;
     CursorButtonAccumulator mCursorButtonAccumulator;
@@ -56,6 +59,14 @@ private:
     bool mHasMscTimestampReference = false;
     int64_t mLastMscTimestamp = 0;
     nsecs_t mLastMscTimestampWhen = 0;
+    // Semi-MT pads: the contacts after the first one follow it at a fixed offset.
+    struct SemiMtOffset {
+        float x;
+        float y;
+    };
+    const bool mIsSemiMt;
+    short mSemiMtFirstTrackingId = -1;
+    std::map<short, SemiMtOffset> mSemiMtOffsets;
 };
 
 } // namespace android
