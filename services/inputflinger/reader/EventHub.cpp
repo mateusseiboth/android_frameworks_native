@@ -2699,7 +2699,8 @@ void EventHub::openDeviceLocked(const std::string& devicePath) {
     // useful class above: usb-tablet and the Hyper-V mouse have no BTN_TOUCH and no relative
     // axes, and virtio-tablet also reports wheel keys that make it a keyboard. Make it a
     // single-touch device, and only that: with touch.emulateTouch its primary button is the touch
-    // contact, with touch.absoluteMouse the touch mapper turns it into a mouse with a pointer.
+    // contact, with touch.absoluteMouse the touch mapper turns it into a mouse with a pointer and
+    // scrolls with its wheel (the wheel alone must not make it a cursor or a rotary encoder).
     if (device->configuration &&
         (device->configuration->getBool("touch.emulateTouch").value_or(false) ||
          device->configuration->getBool("touch.absoluteMouse").value_or(false)) &&

@@ -37,6 +37,7 @@
 #include <utils/Timers.h>
 
 #include "CursorButtonAccumulator.h"
+#include "CursorScrollAccumulator.h"
 #include "EventHub.h"
 #include "InputMapper.h"
 #include "InputReaderBase.h"
@@ -184,6 +185,8 @@ public:
 protected:
     CursorButtonAccumulator mCursorButtonAccumulator;
     TouchButtonAccumulator mTouchButtonAccumulator;
+    // The wheel of an absolute mouse (touch.absoluteMouse); other touch devices leave it unused.
+    CursorScrollAccumulator mCursorScrollAccumulator;
 
     struct VirtualKey {
         int32_t keyCode;
@@ -531,6 +534,8 @@ private:
                                                               uint32_t policyFlags);
     [[nodiscard]] std::list<NotifyArgs> dispatchButtonPress(nsecs_t when, nsecs_t readTime,
                                                             uint32_t policyFlags);
+    // Sends the wheel of an absolute mouse as a mouse scroll at the pointer's position.
+    [[nodiscard]] std::list<NotifyArgs> dispatchMouseScroll(nsecs_t when, nsecs_t readTime);
     const BitSet32& findActiveIdBits(const CookedPointerData& cookedPointerData);
     void cookPointerData();
     [[nodiscard]] std::list<NotifyArgs> abortTouches(

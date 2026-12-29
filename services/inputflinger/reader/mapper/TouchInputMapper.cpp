@@ -199,6 +199,13 @@ void TouchInputMapper::populateDeviceInfo(InputDeviceInfo& info) {
         info.addMotionRange(*mOrientedRanges.distance);
     }
 
+    if (mCursorScrollAccumulator.haveRelativeVWheel()) {
+        info.addMotionRange(AMOTION_EVENT_AXIS_VSCROLL, mSource, -1.0f, 1.0f, 0.0f, 0.0f, 0.0f);
+    }
+    if (mCursorScrollAccumulator.haveRelativeHWheel()) {
+        info.addMotionRange(AMOTION_EVENT_AXIS_HSCROLL, mSource, -1.0f, 1.0f, 0.0f, 0.0f, 0.0f);
+    }
+
     if (mOrientedRanges.tilt) {
         info.addMotionRange(*mOrientedRanges.tilt);
     }
@@ -296,6 +303,13 @@ std::list<NotifyArgs> TouchInputMapper::reconfigure(nsecs_t when,
 
         // Configure common accumulators.
         mTouchButtonAccumulator.configure();
+        // An absolute mouse scrolls with its wheel like any mouse (CursorInputMapper). Other touch
+        // devices leave their relative axes alone: a device with both a touch and a cursor mapper
+        // would otherwise scroll twice.
+        mCursorScrollAccumulator = CursorScrollAccumulator();
+        if (mParameters.absoluteMouse) {
+            mCursorScrollAccumulator.configure(getDeviceContext());
+        }
 
         // Configure absolute axis information.
         configureRawPointerAxes();
@@ -454,7 +468,10 @@ void TouchInputMapper::dumpParameters(std::string& dump) {
                          toString(mParameters.usiVersion, toString).c_str());
     dump += StringPrintf(INDENT4 "EnableForInactiveViewport: %s\n",
                          toString(mParameters.enableForInactiveViewport));
-    dump += StringPrintf(INDENT4 "AbsoluteMouse: %s\n", toString(mParameters.absoluteMouse));
+    dump += StringPrintf(INDENT4 "AbsoluteMouse: %s (vertical wheel: %s, horizontal wheel: %s)\n",
+                         toString(mParameters.absoluteMouse),
+                         toString(mCursorScrollAccumulator.haveRelativeVWheel()),
+                         toString(mCursorScrollAccumulator.haveRelativeHWheel()));
 }
 
 void TouchInputMapper::configureRawPointerAxes() {
@@ -1284,6 +1301,7 @@ std::list<NotifyArgs> TouchInputMapper::reset(nsecs_t when) {
 
     mCursorButtonAccumulator.reset(getDeviceContext());
     mTouchButtonAccumulator.reset();
+    mCursorScrollAccumulator.reset(getDeviceContext());
 
     mRawStatesPending.clear();
     mCurrentRawState.clear();
@@ -1318,6 +1336,9 @@ void TouchInputMapper::clearStylusDataPendingFlags() {
 std::list<NotifyArgs> TouchInputMapper::process(const RawEvent& rawEvent) {
     mCursorButtonAccumulator.process(rawEvent);
     mTouchButtonAccumulator.process(rawEvent);
+    if (mParameters.absoluteMouse) {
+        mCursorScrollAccumulator.process(rawEvent);
+    }
 
     std::list<NotifyArgs> out;
     if (rawEvent.type == EV_SYN && rawEvent.code == SYN_REPORT) {
@@ -1396,6 +1417,37 @@ std::list<NotifyArgs> TouchInputMapper::sync(nsecs_t when, nsecs_t readTime) {
     }
 
     out += processRawTouches(/*timeout=*/false);
+    out += dispatchMouseScroll(when, readTime);
+    return out;
+}
+
+std::list<NotifyArgs> TouchInputMapper::dispatchMouseScroll(nsecs_t when, nsecs_t readTime) {
+    std::list<NotifyArgs> out;
+    float vscroll = mCursorScrollAccumulator.getRelativeVWheel();
+    const float hscroll = mCursorScrollAccumulator.getRelativeHWheel();
+    mCursorScrollAccumulator.finishSync();
+    if (mDeviceMode != DeviceMode::POINTER || (vscroll == 0 && hscroll == 0)) {
+        return out;
+    }
+    // The pointer that was just dispatched: hovering, or down while a button is held.
+    const CookedPointerData& cooked = mLastCookedState.cookedPointerData;
+    const BitSet32& activeIdBits = findActiveIdBits(cooked);
+    if (activeIdBits.isEmpty()) {
+        return out;
+    }
+    if (mConfig.mouseReverseVerticalScrollingEnabled) {
+        vscroll = -vscroll;
+    }
+    const uint32_t id = activeIdBits.firstMarkedBit();
+    CoordsArray coords = cooked.pointerCoords;
+    coords[cooked.idToIndex[id]].setAxisValue(AMOTION_EVENT_AXIS_VSCROLL, vscroll);
+    coords[cooked.idToIndex[id]].setAxisValue(AMOTION_EVENT_AXIS_HSCROLL, hscroll);
+    BitSet32 idBits;
+    idBits.markBit(id);
+    out.push_back(dispatchMotion(when, readTime, /*policyFlags=*/0, resolveDisplayId(),
+                                 AMOTION_EVENT_ACTION_SCROLL, 0, 0,
+                                 getContext()->getGlobalMetaState(), mLastCookedState.buttonState,
+                                 cooked.pointerProperties, coords, cooked.idToIndex, idBits, -1));
     return out;
 }
 
