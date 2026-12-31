@@ -88,6 +88,27 @@ bool isCompatibleSubDevice(ftl::Flags<InputDeviceClass> classes1,
     return true;
 }
 
+/**
+ * The touchpad of a PlayStation controller (DualSense, DualSense Edge, DualShock 4) is an evdev node with the
+ * gamepad's ids. Merged into the gamepad's InputDevice it could not be turned off without the gamepad, and the
+ * system's switch that stops it moving the pointer (PcTouchpadToggleController, Settings > Game controllers)
+ * found no device of its own and did nothing (#665). It stays a device of its own, named "... Touchpad".
+ */
+bool isPlayStationTouchpad(const InputDeviceIdentifier& identifier,
+                           ftl::Flags<InputDeviceClass> classes) {
+    constexpr uint16_t kVendorSony = 0x054c;
+    if (identifier.vendor != kVendorSony || !classes.test(InputDeviceClass::TOUCHPAD)) return false;
+    switch (identifier.product) {
+        case 0x0ce6: // DualSense
+        case 0x0df2: // DualSense Edge
+        case 0x05c4: // DualShock 4
+        case 0x09cc: // DualShock 4, second version
+            return true;
+        default:
+            return false;
+    }
+}
+
 bool isStylusPointerGestureStart(const NotifyMotionArgs& motionArgs) {
     const auto actionMasked = MotionEvent::getActionMasked(motionArgs.action);
     if (actionMasked != AMOTION_EVENT_ACTION_HOVER_ENTER &&
@@ -392,7 +413,9 @@ std::shared_ptr<InputDevice> InputReader::createDeviceLocked(
                         devicePair.second->getDeviceInfo().getIdentifier();
                 const ftl::Flags<InputDeviceClass> classes2 = devicePair.second->getClasses();
                 return isSubDevice(identifier, identifier2) &&
-                        isCompatibleSubDevice(classes, classes2);
+                        isCompatibleSubDevice(classes, classes2) &&
+                        !isPlayStationTouchpad(identifier, classes) &&
+                        !isPlayStationTouchpad(identifier2, classes2);
             });
 
     std::shared_ptr<InputDevice> device;
