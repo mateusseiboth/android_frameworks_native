@@ -19,6 +19,7 @@
 #define ATRACE_TAG ATRACE_TAG_GRAPHICS
 
 #include <common/trace.h>
+#include <cmath>
 #include <gui/GLConsumer.h>
 #include <math/vec3.h>
 #include <system/window.h>
@@ -56,6 +57,13 @@ FloatRect reduce(const FloatRect& win, const Region& exclude) {
     }
     // Convert through Rect (by rounding) for lack of FloatRegion
     return Region(Rect{win}).subtract(exclude).getBounds().toFloatRect();
+}
+
+// Rect in layer space that covers `clip` (layer stack space), rounded outwards.
+FloatRect clipInLayerSpace(const ui::Transform& inverseLayerTransform, const Region& clip) {
+    const FloatRect bounds = inverseLayerTransform.transform(clip.getBounds().toFloatRect());
+    return FloatRect(std::floor(bounds.left), std::floor(bounds.top), std::ceil(bounds.right),
+                     std::ceil(bounds.bottom));
 }
 
 // Computes the transform matrix using the setFilteringEnabled to determine whether the
@@ -141,6 +149,7 @@ std::optional<compositionengine::LayerFE::LayerSettings> LayerFE::prepareClientC
             ? mSnapshot->geomLayerBounds
             : reduce(mSnapshot->geomLayerBounds, mSnapshot->transparentRegionHint);
     layerSettings.geometry.positionTransform = mSnapshot->geomLayerTransform.asMatrix4();
+    shrinkBoundariesToClip(layerSettings, targetSettings);
 
     // skip drawing content if the targetSettings indicate the content will be occluded
     const bool drawContent = targetSettings.realContentIsVisible || targetSettings.clearContent;
@@ -206,6 +215,37 @@ std::optional<compositionengine::LayerFE::LayerSettings> LayerFE::prepareClientC
 
     prepareBufferStateClientComposition(layerSettings, targetSettings);
     return layerSettings;
+}
+
+// A layer drawn behind others is often visible only in a small strip (e.g. the wallpaper under a
+// translucent taskbar), yet the GPU would shade all of it every frame. Draw only the part inside
+// the clip. The buffer transform below is derived from the boundaries, exactly as it already is
+// for the transparent region hint, so sampling stays aligned. Layers whose result depends on
+// their full extent (shadows, blur, rounded corners, effects, rotation) keep their boundaries.
+void LayerFE::shrinkBoundariesToClip(
+        compositionengine::LayerFE::LayerSettings& layerSettings,
+        const compositionengine::LayerFE::ClientCompositionTargetSettings& targetSettings) const {
+    const bool hasBuffer = mSnapshot->externalTexture != nullptr;
+    const bool isPlainGeometry = !(mSnapshot->geomLayerTransform.getType() &
+                                   (ui::Transform::ROTATE | ui::Transform::UNKNOWN)) &&
+            !mSnapshot->geomBufferUsesDisplayInverseTransform &&
+            (!hasBuffer || mSnapshot->bufferSize.isValid());
+    const bool isPlainContent = !targetSettings.clearContent && !hasBlur() && !drawShadows() &&
+            !hasBorderSettings() && !hasBoxShadowSettings() && !hasRoundedCorners() &&
+            !mSnapshot->parentRoundedCorner.hasRequestedRadius() &&
+            !mSnapshot->stretchEffect.hasEffect() && !mSnapshot->edgeExtensionEffect.hasEffect() &&
+            !mSnapshot->postProcessEffect && !mSnapshot->renderCommandBuffer;
+    if (!isPlainGeometry || !isPlainContent || targetSettings.clip.isEmpty()) {
+        return;
+    }
+
+    const FloatRect visible =
+            clipInLayerSpace(mSnapshot->geomInverseLayerTransform, targetSettings.clip);
+    const FloatRect shrunk = layerSettings.geometry.boundaries.intersect(visible);
+    if (shrunk.isEmpty()) {
+        return;
+    }
+    layerSettings.geometry.boundaries = shrunk;
 }
 
 void LayerFE::prepareClearClientComposition(LayerFE::LayerSettings& layerSettings,
