@@ -62,6 +62,7 @@
 #include <limits>
 #include <optional>
 #include <regex>
+#include <sstream>
 #include <utility>
 
 #include "EventHub.h"
@@ -449,12 +450,19 @@ static std::unordered_map<int32_t /*lightId*/, RawLightInfo> readLightsConfigura
         auto additionalLights = config->getString("device.additionalSysfsLedsNode");
         // One IDC file serves every keyboard with the same ids, and only some of those machines
         // have the LED it names. A path that does not exist is no light: registered anyway, it
-        // became a keyboard backlight that every brightness write failed on.
-        std::error_code errorCode;
-        if (additionalLights && std::filesystem::exists(*additionalLights, errorCode)) {
-            ALOGI("IDC specifies additional path for lights at '%s'",
-                  additionalLights.value().c_str());
-            paths.push_back(std::filesystem::path(additionalLights.value()));
+        // became a keyboard backlight that every brightness write failed on. The value may list
+        // several paths separated by commas, one per machine family (the i8042 keyboard of the
+        // Wilco Chromebooks and of the Pixelbook share ids but not the LED name).
+        if (additionalLights) {
+            std::stringstream list(*additionalLights);
+            std::string lightPath;
+            while (std::getline(list, lightPath, ',')) {
+                lightPath = base::Trim(lightPath);
+                std::error_code errorCode;
+                if (lightPath.empty() || !std::filesystem::exists(lightPath, errorCode)) continue;
+                ALOGI("IDC specifies additional path for lights at '%s'", lightPath.c_str());
+                paths.push_back(std::filesystem::path(lightPath));
+            }
         }
     }
 
