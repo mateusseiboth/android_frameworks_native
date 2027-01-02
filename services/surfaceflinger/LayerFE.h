@@ -73,6 +73,9 @@ public:
 private:
     std::optional<compositionengine::LayerFE::LayerSettings> prepareClientCompositionInternal(
             compositionengine::LayerFE::ClientCompositionTargetSettings&) const;
+    void shrinkBoundariesToClip(
+            compositionengine::LayerFE::LayerSettings& layerSettings,
+            const compositionengine::LayerFE::ClientCompositionTargetSettings& targetSettings) const;
     // Modifies the passed in layer settings to clear the contents. If the blackout flag is set,
     // the settings clears the content with a solid black fill.
     void prepareClearClientComposition(LayerFE::LayerSettings&, bool blackout) const;
